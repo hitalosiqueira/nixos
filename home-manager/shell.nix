@@ -10,6 +10,7 @@
 
     shellAliases = {
       update = "sudo nixos-rebuild switch --flake ~/nixos#hsiq";
+      ngo = "nix develop ~/nixos#go";
     };
 
     zplug = {
