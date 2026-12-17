@@ -26,6 +26,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-utils.inputs.systems.follows = "nixvim/systems";
     };
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -39,19 +43,29 @@
       pkgs = import nixpkgs { inherit system; };
     in
     {
-      nixosConfigurations.hsiq = nixpkgs.lib.nixosSystem {
-        specialArgs = { inherit inputs; };
-        system = { inherit system; };
-        modules = [
-          ./system
-          home-manager.nixosModules.home-manager
-          {
-            home-manager.useGlobalPkgs = true;
-            home-manager.useUserPackages = true;
-            home-manager.users.hsiq = import ./home-manager;
-            home-manager.extraSpecialArgs = { inherit inputs; };
-          }
-        ];
+      nixosConfigurations = {
+        hsiq = nixpkgs.lib.nixosSystem {
+          specialArgs = { inherit inputs; };
+          inherit system;
+          modules = [
+            ./hosts/hsiq
+            home-manager.nixosModules.home-manager
+            {
+              home-manager.useGlobalPkgs = true;
+              home-manager.useUserPackages = true;
+              home-manager.users.hsiq = import ./home-manager;
+              home-manager.extraSpecialArgs = { inherit inputs; };
+            }
+          ];
+        };
+
+        vault = nixpkgs.lib.nixosSystem {
+          specialArgs = { inherit inputs; };
+          inherit system;
+          modules = [
+            ./hosts/vault
+          ];
+        };
       };
 
       devShells.${system}.go = pkgs.mkShell {

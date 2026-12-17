@@ -1,19 +1,25 @@
 # NixOS Configuration
 
-Declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, Plasma Manager, and `sops-nix`.
+Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, Plasma Manager, and `sops-nix`.
+
+## Hosts
+
+- **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM/U2F/udev security, and Avahi mDNS client trusting the local CA.
+- **`vault`** — Headless LAN server running Vaultwarden behind Caddy (`https://vault.local`), published via Avahi mDNS, with automated local-CA TLS certificate generation/renewal (`sops-nix`), weekly SQLite backups, and key-only SSH.
 
 ## Features
 
-- **Desktop Environment**: KDE Plasma 6 (`SDDM`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, and vim-style tiling/navigation shortcuts. Caps Lock is remapped to Ctrl.
+- **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, and vim-style tiling/navigation shortcuts. Caps Lock is remapped to Ctrl.
 - **Security & Hardware Keys**:
   - YubiKey authentication via PAM U2F (`login` and `sudo`) and Yubico challenge-response.
   - GnuPG agent with SSH support and `pcscd`.
   - Automatic session lock via `udev` when the YubiKey is removed.
   - Encrypted secrets managed with `sops-nix` and `age`.
-- **Self-Hosted Local Vaultwarden**:
-  - Vaultwarden (`127.0.0.1:8222`, signups disabled, WebSockets enabled) served over HTTPS at `https://vault.local` via Caddy.
-  - Automated TLS certificate generation and renewal (`generate-vault-cert.service`) signed by a local CA trusted in `security.pki.certificates`.
-- **Terminal & Shell**:
+- **Self-Hosted LAN Vaultwarden (`vault`)**:
+  - Vaultwarden (`127.0.0.1:8222`, signups disabled, WebSockets enabled, backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.local` via Caddy.
+  - Discovered over the local network via Avahi mDNS (`vault.local`).
+  - Automated TLS certificate generation and weekly renewal (`generate-vault-cert.service` / `.timer`) signed by a local CA trusted across hosts in `modules/common.nix`.
+- **Terminal & Shell (`hsiq`)**:
   - **Zsh** (default shell) with `zplug`, Powerlevel10k, `zsh-autosuggestions`, and automatic attachment to the `main` tmux session.
   - **Kitty** and **Tmux** styled with Catppuccin Mocha, vi copy mode, and seamless `vim-tmux-navigator` pane switching.
 - **Editor (NixVim)**:
@@ -25,16 +31,22 @@ Declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flake
 
 ```text
 .
-├── flake.nix                       # Flake inputs, NixOS host (`hsiq`), and dev shells (`go`)
+├── flake.nix                       # Flake inputs, NixOS hosts (`hsiq`, `vault`), and dev shells (`go`)
 ├── .sops.yaml                      # SOPS age recipient rules
-├── system/                         # System-level NixOS configuration
-│   ├── default.nix                 # Core OS, desktop, services, YubiKey/PAM, packages
-│   ├── hardware-configuration.nix  # Hardware scan configuration
-│   └── secrets/
-│       ├── default.nix             # sops-nix module & secret declarations
-│       ├── secrets.yaml            # SOPS-encrypted secrets
-│       ├── vault-certs.nix         # Oneshot systemd service for Vaultwarden TLS certs
-│       └── certs/ca.crt            # Local CA certificate
+├── secrets/
+│   ├── secrets.yaml                # SOPS-encrypted secrets (`ca-key`)
+│   └── certs/ca.crt                # Local CA certificate trusted by all hosts
+├── modules/
+│   ├── common.nix                  # Shared Nix settings, timezone, local CA trust, Avahi client
+│   └── vaultwarden.nix             # Vaultwarden, Caddy, sops-nix ca-key, TLS cert gen & renewal
+├── hosts/
+│   ├── hsiq/
+│   │   ├── default.nix             # Workstation config (Plasma 6, YubiKey, audio, packages)
+│   │   └── hardware-configuration.nix
+│   └── vault/
+│       ├── default.nix             # Headless Vaultwarden server (Avahi, SSH, Vaultwarden)
+│       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
+│       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
     ├── default.nix                 # User packages, VS Code, Plasma options
     ├── git.nix                     # Git identity, aliases, rebase & zdiff3 defaults
@@ -55,17 +67,41 @@ Declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flake
 
 ## Usage
 
-### Rebuild & Switch
+### Rebuild & Switch (`hsiq`)
 
 ```bash
 sudo nixos-rebuild switch --flake ~/nixos#hsiq
-```
-
-Or use the configured Zsh alias:
-
-```bash
+# or via Zsh alias:
 update
 ```
+
+### Deploy `vault` Over SSH
+
+```bash
+nixos-rebuild switch --flake ~/nixos#vault --target-host hsiq@vault.local --use-remote-sudo
+```
+
+### Bootstrap a New `vault` Server (`nixos-anywhere` + `disko`)
+
+1. Boot the target `vault` machine into a NixOS live ISO with root SSH access and verify the disk is `/dev/nvme0n1` (`lsblk`).
+2. Pre-generate the server's SSH host key, register its `age` public key in `.sops.yaml`, and re-encrypt secrets:
+   ```bash
+   temp=$(mktemp -d)
+   install -d -m755 "$temp/etc/ssh"
+   ssh-keygen -t ed25519 -N "" -f "$temp/etc/ssh/ssh_host_ed25519_key"
+   ssh-to-age < "$temp/etc/ssh/ssh_host_ed25519_key.pub"
+   # add `&vault <age-public-key>` to .sops.yaml, then:
+   sops updatekeys secrets/secrets.yaml
+   ```
+3. Run `nixos-anywhere` (partitions `/dev/nvme0n1` with `disko`, installs NixOS, injects the SSH host key, and updates `hosts/vault/hardware-configuration.nix`):
+   ```bash
+   nix run github:nix-community/nixos-anywhere -- \
+     --flake ~/nixos#vault \
+     --extra-files "$temp" \
+     --generate-hardware-config nixos-generate-config ./hosts/vault/hardware-configuration.nix \
+     --target-host root@<vault-live-ip>
+   rm -rf "$temp"
+   ```
 
 ### Update Flake Inputs
 
@@ -85,13 +121,11 @@ ngo
 
 ### Managing Secrets
 
-Secrets are encrypted with `sops` using `age` keys defined in `.sops.yaml`.
+Secrets are encrypted with `sops` using `age` keys defined in `.sops.yaml`:
 
 ```bash
-sops system/secrets/secrets.yaml
+sops secrets/secrets.yaml
 ```
-
-> **Fresh Install Note:** Before rebuilding on a new machine, place the system `age` private key at `/var/lib/sops-nix/key.txt` so `sops-nix` can decrypt `ca-key` for Vaultwarden TLS certificate generation, and regenerate `system/hardware-configuration.nix` if deploying on different hardware.
 
 ## Keybindings Reference
 
