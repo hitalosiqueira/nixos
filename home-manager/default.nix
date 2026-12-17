@@ -36,6 +36,9 @@
     yubioath-flutter
     brave
     inter
+    google-antigravity-cli # comando: agy
+    # google-antigravity # app base
+    # google-antigravity-ide # IDE
 
     # # Adds the 'hello' command to your environment. It prints a friendly
     # # "Hello, world!" when run.

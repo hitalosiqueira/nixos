@@ -2,7 +2,7 @@
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
 
-{ config, pkgs, ... }:
+{ inputs, pkgs, ... }:
 
 {
   imports = [
@@ -200,6 +200,12 @@
     pam_u2f
     wl-clipboard
     openssl
+    scrcpy
+    android-tools
+  ];
+
+  nixpkgs.overlays = [
+    inputs.antigravity-nix.overlays.default
   ];
 
   # Some programs need SUID wrappers, can be configured further or are
