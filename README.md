@@ -1,0 +1,127 @@
+# NixOS Configuration
+
+Declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, Plasma Manager, and `sops-nix`.
+
+## Features
+
+- **Desktop Environment**: KDE Plasma 6 (`SDDM`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, and vim-style tiling/navigation shortcuts. Caps Lock is remapped to Ctrl.
+- **Security & Hardware Keys**:
+  - YubiKey authentication via PAM U2F (`login` and `sudo`) and Yubico challenge-response.
+  - GnuPG agent with SSH support and `pcscd`.
+  - Automatic session lock via `udev` when the YubiKey is removed.
+  - Encrypted secrets managed with `sops-nix` and `age`.
+- **Self-Hosted Local Vaultwarden**:
+  - Vaultwarden (`127.0.0.1:8222`, signups disabled, WebSockets enabled) served over HTTPS at `https://vault.local` via Caddy.
+  - Automated TLS certificate generation and renewal (`generate-vault-cert.service`) signed by a local CA trusted in `security.pki.certificates`.
+- **Terminal & Shell**:
+  - **Zsh** (default shell) with `zplug`, Powerlevel10k, `zsh-autosuggestions`, and automatic attachment to the `main` tmux session.
+  - **Kitty** and **Tmux** styled with Catppuccin Mocha, vi copy mode, and seamless `vim-tmux-navigator` pane switching.
+- **Editor (NixVim)**:
+  - Neovim configured declaratively as the default editor with Catppuccin (transparent background), format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
+  - Preconfigured LSP servers: `gopls`, `bashls`, `jsonls`, `lua_ls`, and `nixd` (`nixfmt`).
+- **Applications & Tooling**: Firefox, Brave, VS Code, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
+
+## Repository Structure
+
+```text
+.
+├── flake.nix                       # Flake inputs, NixOS host (`hsiq`), and dev shells (`go`)
+├── .sops.yaml                      # SOPS age recipient rules
+├── system/                         # System-level NixOS configuration
+│   ├── default.nix                 # Core OS, desktop, services, YubiKey/PAM, packages
+│   ├── hardware-configuration.nix  # Hardware scan configuration
+│   └── secrets/
+│       ├── default.nix             # sops-nix module & secret declarations
+│       ├── secrets.yaml            # SOPS-encrypted secrets
+│       ├── vault-certs.nix         # Oneshot systemd service for Vaultwarden TLS certs
+│       └── certs/ca.crt            # Local CA certificate
+└── home-manager/                   # User-level Home Manager configuration (`hsiq`)
+    ├── default.nix                 # User packages, VS Code, Plasma options
+    ├── git.nix                     # Git identity, aliases, rebase & zdiff3 defaults
+    ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
+    ├── plasma.nix                  # KDE Plasma 6 keybindings, KRunner, KWin settings
+    ├── shell.nix                   # Zsh, Powerlevel10k, aliases, tmux autostart
+    ├── ssh.nix                     # SSH agent and GitHub host config
+    ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator)
+    └── nixvim/                     # Modular NixVim setup
+        ├── default.nix             # Core editor options, theme, plugins
+        ├── autocmds.nix            # LSP format on save
+        ├── completions.nix         # nvim-cmp & LuaSnip mappings
+        ├── keymaps.nix             # Leader, LSP, Telescope, tmux & test keymaps
+        ├── lsp.nix                 # Language servers
+        ├── treesitter.nix          # Treesitter & context
+        └── vim-test.nix            # vim-test & Go DAP setup
+```
+
+## Usage
+
+### Rebuild & Switch
+
+```bash
+sudo nixos-rebuild switch --flake ~/nixos#hsiq
+```
+
+Or use the configured Zsh alias:
+
+```bash
+update
+```
+
+### Update Flake Inputs
+
+```bash
+nix flake update
+```
+
+### Development Shells
+
+Enter the Go development shell (`go`, `gopls`, `delve`):
+
+```bash
+nix develop ~/nixos#go
+# or via Zsh alias:
+ngo
+```
+
+### Managing Secrets
+
+Secrets are encrypted with `sops` using `age` keys defined in `.sops.yaml`.
+
+```bash
+sops system/secrets/secrets.yaml
+```
+
+> **Fresh Install Note:** Before rebuilding on a new machine, place the system `age` private key at `/var/lib/sops-nix/key.txt` so `sops-nix` can decrypt `ca-key` for Vaultwarden TLS certificate generation, and regenerate `system/hardware-configuration.nix` if deploying on different hardware.
+
+## Keybindings Reference
+
+### KDE Plasma 6
+
+| Shortcut | Action |
+| --- | --- |
+| `Meta + Return` | Open terminal (`kitty`) |
+| `Meta + B` | Open browser (`brave`) |
+| `Meta + D` | Open launcher (`krunner`) |
+| `Meta + Space` | Overview |
+| `Meta + Q` | Close window |
+| `Meta + H/J/K/L` | Focus window left / down / up / right |
+| `Meta + Shift + H/J/K/L` | Quick-tile window left / down / up / right |
+| `Meta + Shift + F` | Maximize window |
+| `Meta + 1..0` | Switch to desktop 1–10 |
+| `Meta + Shift + 1..0` | Move window to desktop 1–10 |
+| `Meta + Esc` | Lock session |
+
+### NixVim (`Leader = Space`)
+
+| Shortcut | Action |
+| --- | --- |
+| `<leader>sf` / `<leader>sw` | Telescope find files / live grep |
+| `<leader>sb` / `<leader>so` | Telescope buffers / recent files |
+| `<leader>sh` / `<leader>sc` / `<leader>a` | Telescope help / commands / grep word under cursor |
+| `gd` / `gD` / `gi` / `gr` | LSP definition / declaration / implementation / references |
+| `K` / `<leader>k` | LSP hover / signature help |
+| `<leader>ca` / `<leader>rn` | LSP code action / rename |
+| `[d` / `]d` | Previous / next diagnostic |
+| `<leader>tt` / `<leader>tf` / `<leader>ts` / `<leader>tr` | Run nearest / file / suite / last test |
+| `Ctrl + H/J/K/L` | Navigate splits & tmux panes |
+| `<leader>y` / `<leader>Y` | Yank to system clipboard |
