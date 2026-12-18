@@ -36,6 +36,8 @@
     };
   };
 
+  security.sudo.wheelNeedsPassword = false;
+
   users.users."hsiq" = {
     isNormalUser = true;
     description = "Hitalo Siqueira";

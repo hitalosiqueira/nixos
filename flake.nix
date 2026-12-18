@@ -75,5 +75,11 @@
           pkgs.delve
         ];
       };
+
+      packages.${system}.installer-iso =
+        (nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = [ ./hosts/installer ];
+        }).config.system.build.isoImage;
     };
 }

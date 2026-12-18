@@ -43,6 +43,8 @@ Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed wit
 │   ├── hsiq/
 │   │   ├── default.nix             # Workstation config (Plasma 6, YubiKey, audio, packages)
 │   │   └── hardware-configuration.nix
+│   ├── installer/
+│   │   └── default.nix             # Custom minimal installer ISO with SSH key & Avahi
 │   └── vault/
 │       ├── default.nix             # Headless Vaultwarden server (Avahi, SSH, Vaultwarden)
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
@@ -83,7 +85,11 @@ nixos-rebuild switch --flake ~/nixos#vault --target-host hsiq@vault.local --use-
 
 ### Bootstrap a New `vault` Server (`nixos-anywhere` + `disko`)
 
-1. Boot the target `vault` machine into a NixOS live ISO with root SSH access and verify the disk is `/dev/nvme0n1` (`lsblk`).
+1. Build and flash the custom installer ISO (SSH key pre-authorized, reachable at `root@nixos-installer.local`), then boot the target machine from it:
+   ```bash
+   nix build ~/nixos#installer-iso
+   sudo dd if=result/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync
+   ```
 2. Pre-generate the server's SSH host key, register its `age` public key in `.sops.yaml`, and re-encrypt secrets:
    ```bash
    temp=$(mktemp -d)
