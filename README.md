@@ -11,7 +11,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 - **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, and vim-style tiling/navigation shortcuts. Caps Lock is remapped to Ctrl.
 - **Security & Hardware Keys**:
-  - YubiKey authentication via PAM U2F (`login` and `sudo`) with touch cue.
+  - YubiKey authentication via PAM U2F (`login`, `sudo`, `kde` lock screen, and `polkit-1`) with touch cue.
   - GnuPG agent (`pcscd`) for GPG operations, and OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`) for SSH keys.
   - Automatic session lock via `udev` when the YubiKey is removed.
 - **Self-Hosted Tailscale Vaultwarden (`vault`)**:
@@ -19,7 +19,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
   - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
   - Off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
-  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, plus `smartd` NVMe disk health alerts (`modules/vault-alerts.nix`).
+  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat (`modules/vault-alerts.nix`).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
@@ -27,7 +27,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `bashls`, `jsonls`, `lua_ls`, and `nixd` (`nixfmt`).
-- **Applications & Tooling**: Firefox, Brave, VS Code, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
+- **Applications & Tooling**: Firefox, Brave, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
 
@@ -59,7 +59,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
-    ├── default.nix                 # User packages, VS Code, Plasma options
+    ├── default.nix                 # User packages, nh, NixVim & Plasma options
     ├── git.nix                     # Git identity, aliases, rebase & zdiff3 defaults
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
@@ -113,6 +113,35 @@ To trigger or inspect backups manually on `vault`:
 ssh hsiq@vault 'sudo systemctl start backup-vaultwarden.service restic-backups-vaultwarden.service'
 ssh hsiq@vault 'sudo restic-vaultwarden snapshots'
 ```
+
+#### Restore `vault` from Off-Site Restic Backup (Disaster Recovery)
+
+If `vault`'s NVMe fails or you rebuild `vault` on new hardware:
+
+1. Provision the new host with `nixos-anywhere` (see [Bootstrap a New `vault` Server](#bootstrap-a-new-vault-server-nixos-anywhere--disko)) and authenticate it on Tailscale (`sudo tailscale up`).
+2. Update the `vault` age recipient in `.sops.yaml` with the new host's SSH key, re-encrypt `secrets/vault.yaml`, commit, and redeploy so `sops-nix` decrypts the Restic & `ntfy.sh` secrets:
+   ```bash
+   ssh-keyscan -t ed25519 vault | ssh-to-age
+   # Replace the `&vault` key in .sops.yaml with the output above, then:
+   sops updatekeys secrets/vault.yaml
+   git add .sops.yaml secrets/vault.yaml && git commit -m "rotate vault sops host key"
+   deploy-vault
+   ```
+3. Restore the latest Restic snapshot into `/var/lib/vaultwarden` on `vault`:
+   ```bash
+   ssh hsiq@vault '
+     set -euo pipefail
+     sudo systemctl stop vaultwarden.service
+     sudo rm -rf /tmp/vw-restore
+     sudo restic-vaultwarden restore latest --target /tmp/vw-restore
+     sudo rm -f /var/lib/vaultwarden/db.sqlite3 /var/lib/vaultwarden/db.sqlite3-wal /var/lib/vaultwarden/db.sqlite3-shm
+     sudo cp -a /tmp/vw-restore/var/backup/vaultwarden/. /var/lib/vaultwarden/
+     sudo chown -R vaultwarden:vaultwarden /var/lib/vaultwarden
+     sudo rm -rf /tmp/vw-restore
+     sudo systemctl start vaultwarden.service
+     sudo systemctl status vaultwarden.service --no-pager
+   '
+   ```
 
 ### Bootstrap a New Workstation (On-Machine ISO)
 
