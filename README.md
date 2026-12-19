@@ -20,18 +20,18 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
   - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
   - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
-  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and pending kernel reboots (`modules/vault-alerts.nix`).
+  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
 - **Workstation Backups & Health (`hsiq`)**:
   - Sandboxed daily off-site encrypted Restic backups of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
-  - `earlyoom` enabled alongside `zramSwap` to keep the desktop responsive under heavy memory pressure.
+  - `earlyoom` enabled alongside `zramSwap` (with unencrypted disk swap disabled on `hsiq`) to keep the desktop responsive under heavy memory pressure without spilling RAM to unencrypted disk.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
-  - **Kitty** and **Tmux** styled with Catppuccin Mocha, vi copy mode, and seamless `vim-tmux-navigator` pane switching.
+  - **Unified Catppuccin Mocha** across `kitty`, `tmux` (vi copy mode + `vim-tmux-navigator`), `bat`, `btop`, `fzf`, `yazi`, and `delta`.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
-- **Applications & Tooling**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password manager, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
+- **Applications & Tooling**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
 

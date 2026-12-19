@@ -117,6 +117,12 @@ pkgs.testers.runNixOSTest {
     '
     """)
     vault.wait_for_open_port(18080)
+    notify_unit = vault.succeed("systemctl show notify-failure@vaultwarden.service -p PrivateDevices -p ProtectClock -p RestrictSUIDSGID -p MemoryDenyWriteExecute -p SystemCallArchitectures")
+    assert "PrivateDevices=yes" in notify_unit, notify_unit
+    assert "ProtectClock=yes" in notify_unit, notify_unit
+    assert "RestrictSUIDSGID=yes" in notify_unit, notify_unit
+    assert "MemoryDenyWriteExecute=yes" in notify_unit, notify_unit
+    assert "SystemCallArchitectures=native" in notify_unit, notify_unit
     vault.succeed("systemctl start notify-failure@vaultwarden.service")
     vault.wait_for_file("/run/ntfy-received.json")
     received = vault.succeed("cat /run/ntfy-received.json")
@@ -150,6 +156,12 @@ pkgs.testers.runNixOSTest {
     vault.succeed("curl -fsS http://127.0.0.1:8222/alive")
 
     # 8. Sandboxed vault-heartbeat sends healthy (low) and degraded (high) ntfy alerts
+    hb_unit = vault.succeed("systemctl show vault-heartbeat.service -p PrivateDevices -p ProtectClock -p RestrictSUIDSGID -p MemoryDenyWriteExecute -p SystemCallArchitectures")
+    assert "PrivateDevices=yes" in hb_unit, hb_unit
+    assert "ProtectClock=yes" in hb_unit, hb_unit
+    assert "RestrictSUIDSGID=yes" in hb_unit, hb_unit
+    assert "MemoryDenyWriteExecute=yes" in hb_unit, hb_unit
+    assert "SystemCallArchitectures=native" in hb_unit, hb_unit
     vault.succeed("rm -f /run/ntfy-received.json")
     vault.succeed("systemctl start vault-heartbeat.service")
     vault.wait_for_file("/run/ntfy-received.json")

@@ -1,4 +1,4 @@
-{ ... }:
+{ lib, ... }:
 {
   imports = [
     ./hardware-configuration.nix
@@ -8,6 +8,9 @@
 
   # UEFI bootloader (lanzaboote via workstation.secureBoot.enable).
   boot.loader.efi.canTouchEfiVariables = true;
+
+  # Disable unencrypted disk swap partition; rely on zramSwap + earlyoom.
+  swapDevices = lib.mkForce [ ];
 
   networking.hostName = "hsiq";
 

@@ -1,6 +1,18 @@
 { pkgs, ... }:
+let
+  catppuccinMocha = pkgs.catppuccin.override {
+    variant = "mocha";
+    themeList = [
+      "bat"
+      "btop"
+    ];
+  };
+in
 {
   home.file.".p10k.zsh".source = ./p10k.zsh;
+
+  xdg.configFile."btop/themes/catppuccin_mocha.theme".source =
+    "${catppuccinMocha}/btop/catppuccin_mocha.theme";
 
   programs = {
     direnv = {
@@ -13,6 +25,23 @@
       enable = true;
       enableZshIntegration = true;
       historyWidget.command = "";
+      colors = {
+        "bg+" = "#313244";
+        bg = "#1E1E2E";
+        spinner = "#F5E0DC";
+        hl = "#F38BA8";
+        fg = "#CDD6F4";
+        header = "#F38BA8";
+        info = "#CBA6F7";
+        pointer = "#F5E0DC";
+        marker = "#B4BEFE";
+        "fg+" = "#CDD6F4";
+        prompt = "#CBA6F7";
+        "hl+" = "#F38BA8";
+        "selected-bg" = "#45475A";
+        border = "#6C7086";
+        label = "#CDD6F4";
+      };
     };
 
     zoxide = {
@@ -27,7 +56,22 @@
       icons = "auto";
     };
 
-    bat.enable = true;
+    bat = {
+      enable = true;
+      config.theme = "Catppuccin Mocha";
+      themes."Catppuccin Mocha" = {
+        src = catppuccinMocha;
+        file = "bat/Catppuccin Mocha.tmTheme";
+      };
+    };
+
+    btop = {
+      enable = true;
+      settings = {
+        color_theme = "catppuccin_mocha";
+        theme_background = false;
+      };
+    };
 
     atuin = {
       enable = true;
@@ -44,6 +88,257 @@
       enable = true;
       enableZshIntegration = true;
       shellWrapperName = "y";
+      theme = {
+        mgr = {
+          cwd = {
+            fg = "#94E2D5";
+          };
+          hovered = {
+            reversed = true;
+            bold = true;
+          };
+          preview_hovered = {
+            underline = true;
+          };
+          find_keyword = {
+            fg = "#F9E2AF";
+            bold = true;
+            italic = true;
+            underline = true;
+          };
+          find_position = {
+            fg = "#F5C2E7";
+            bg = "reset";
+            bold = true;
+            italic = true;
+          };
+          marker_copied = {
+            fg = "#A6E3A1";
+            bg = "#A6E3A1";
+          };
+          marker_cut = {
+            fg = "#F38BA8";
+            bg = "#F38BA8";
+          };
+          marker_marked = {
+            fg = "#94E2D5";
+            bg = "#94E2D5";
+          };
+          marker_selected = {
+            fg = "#F9E2AF";
+            bg = "#F9E2AF";
+          };
+          count_copied = {
+            fg = "#1E1E2E";
+            bg = "#A6E3A1";
+          };
+          count_cut = {
+            fg = "#1E1E2E";
+            bg = "#F38BA8";
+          };
+          count_selected = {
+            fg = "#1E1E2E";
+            bg = "#F9E2AF";
+          };
+          border_symbol = "│";
+          border_style = {
+            fg = "#7F849C";
+          };
+        };
+        tabs = {
+          active = {
+            fg = "#1E1E2E";
+            bg = "#89B4FA";
+            bold = true;
+          };
+          inactive = {
+            fg = "#89B4FA";
+            bg = "#313244";
+          };
+        };
+        mode = {
+          normal_main = {
+            fg = "#1E1E2E";
+            bg = "#89B4FA";
+            bold = true;
+          };
+          normal_alt = {
+            fg = "#89B4FA";
+            bg = "#313244";
+          };
+          select_main = {
+            fg = "#1E1E2E";
+            bg = "#A6E3A1";
+            bold = true;
+          };
+          select_alt = {
+            fg = "#A6E3A1";
+            bg = "#313244";
+          };
+          unset_main = {
+            fg = "#1E1E2E";
+            bg = "#F2CDCD";
+            bold = true;
+          };
+          unset_alt = {
+            fg = "#F2CDCD";
+            bg = "#313244";
+          };
+        };
+        status = {
+          overall = {
+            fg = "#CDD6F4";
+            bg = "#181825";
+          };
+          progress_label = {
+            fg = "#CDD6F4";
+            bold = true;
+          };
+          progress_normal = {
+            fg = "#89B4FA";
+            bg = "#45475A";
+          };
+          progress_error = {
+            fg = "#F38BA8";
+            bg = "#45475A";
+          };
+          perm_type = {
+            fg = "#89B4FA";
+          };
+          perm_read = {
+            fg = "#F9E2AF";
+          };
+          perm_write = {
+            fg = "#F38BA8";
+          };
+          perm_exec = {
+            fg = "#A6E3A1";
+          };
+          perm_sep = {
+            fg = "#7F849C";
+          };
+        };
+        input = {
+          border = {
+            fg = "#89B4FA";
+          };
+          title = { };
+          value = { };
+          selected = {
+            reversed = true;
+          };
+        };
+        pick = {
+          border = {
+            fg = "#89B4FA";
+          };
+          active = {
+            fg = "#F5C2E7";
+            bold = true;
+          };
+          inactive = { };
+        };
+        confirm = {
+          border = {
+            fg = "#89B4FA";
+          };
+          title = {
+            fg = "#89B4FA";
+          };
+          content = { };
+          list = { };
+          btn_yes = {
+            reversed = true;
+          };
+          btn_no = { };
+        };
+        cmp = {
+          border = {
+            fg = "#89B4FA";
+          };
+        };
+        tasks = {
+          border = {
+            fg = "#89B4FA";
+          };
+          title = { };
+          hovered = {
+            fg = "#F5C2E7";
+            underline = true;
+          };
+        };
+        which = {
+          mask = {
+            bg = "#313244";
+          };
+          cand = {
+            fg = "#94E2D5";
+          };
+          rest = {
+            fg = "#9399B2";
+          };
+          desc = {
+            fg = "#F5C2E7";
+          };
+          separator = "  ";
+          separator_style = {
+            fg = "#585B70";
+          };
+        };
+        help = {
+          on = {
+            fg = "#94E2D5";
+          };
+          run = {
+            fg = "#F5C2E7";
+          };
+          hovered = {
+            reversed = true;
+            bold = true;
+          };
+          footer = {
+            fg = "#313244";
+            bg = "#CDD6F4";
+          };
+        };
+        notify = {
+          title_info = {
+            fg = "#A6E3A1";
+          };
+          title_warn = {
+            fg = "#F9E2AF";
+          };
+          title_error = {
+            fg = "#F38BA8";
+          };
+        };
+        filetype.rules = [
+          {
+            mime = "image/*";
+            fg = "#94E2D5";
+          }
+          {
+            mime = "{audio,video}/*";
+            fg = "#F9E2AF";
+          }
+          {
+            mime = "application/{zip,rar,7z*,tar,gzip,xz,zstd,bzip*,lzma,compress,archive,cpio,arj,xar,ms-cab*}";
+            fg = "#F5C2E7";
+          }
+          {
+            mime = "application/{pdf,doc,rtf}";
+            fg = "#A6E3A1";
+          }
+          {
+            url = "*";
+            fg = "#CDD6F4";
+          }
+          {
+            url = "*/";
+            fg = "#89B4FA";
+          }
+        ];
+      };
     };
 
     zsh = {

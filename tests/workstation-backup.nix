@@ -80,6 +80,12 @@ pkgs.testers.runNixOSTest {
     hsiq.wait_for_open_port(18080)
 
     # 4. Sandboxed workstation-backup-check stays silent when backup is fresh
+    check_unit = hsiq.succeed("systemctl show workstation-backup-check.service -p PrivateDevices -p ProtectClock -p RestrictSUIDSGID -p MemoryDenyWriteExecute -p SystemCallArchitectures")
+    assert "PrivateDevices=yes" in check_unit, check_unit
+    assert "ProtectClock=yes" in check_unit, check_unit
+    assert "RestrictSUIDSGID=yes" in check_unit, check_unit
+    assert "MemoryDenyWriteExecute=yes" in check_unit, check_unit
+    assert "SystemCallArchitectures=native" in check_unit, check_unit
     hsiq.succeed("rm -f /run/ntfy-received.json")
     hsiq.succeed("systemctl start workstation-backup-check.service")
     hsiq.fail("test -e /run/ntfy-received.json")
@@ -95,6 +101,12 @@ pkgs.testers.runNixOSTest {
     assert "Failed to query latest workstation Restic snapshot" in stale, stale
 
     # 6. Sandboxed notify-failure@ delivers workstation backup failure alert
+    notify_unit = hsiq.succeed("systemctl show notify-failure@restic-backups-workstation.service -p PrivateDevices -p ProtectClock -p RestrictSUIDSGID -p MemoryDenyWriteExecute -p SystemCallArchitectures")
+    assert "PrivateDevices=yes" in notify_unit, notify_unit
+    assert "ProtectClock=yes" in notify_unit, notify_unit
+    assert "RestrictSUIDSGID=yes" in notify_unit, notify_unit
+    assert "MemoryDenyWriteExecute=yes" in notify_unit, notify_unit
+    assert "SystemCallArchitectures=native" in notify_unit, notify_unit
     hsiq.succeed("rm -f /run/ntfy-received.json")
     hsiq.succeed("systemctl start notify-failure@restic-backups-workstation.service")
     hsiq.wait_for_file("/run/ntfy-received.json")

@@ -101,14 +101,21 @@ in
           ExecStart = "${lib.getExe notifyScript} %i";
           NoNewPrivileges = true;
           PrivateTmp = true;
+          PrivateDevices = true;
           ProtectSystem = "strict";
           ProtectHome = true;
           ProtectKernelTunables = true;
           ProtectKernelModules = true;
           ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
           RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
           LockPersonality = true;
           MemoryDenyWriteExecute = true;
+          SystemCallArchitectures = "native";
         };
       };
     }

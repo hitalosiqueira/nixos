@@ -75,6 +75,8 @@ let
       CURRENT_KERNEL="$(readlink -f /run/current-system/kernel 2>/dev/null || true)"
       if [ -n "$BOOTED_KERNEL" ] && [ -n "$CURRENT_KERNEL" ] && [ "$BOOTED_KERNEL" != "$CURRENT_KERNEL" ]; then
         REBOOT_STATUS="yes (kernel updated)"
+        ATTN=1
+        WARNINGS="''${WARNINGS}- Kernel updated; reboot required"$'\n'
       else
         REBOOT_STATUS="no"
       fi
@@ -200,13 +202,21 @@ in
           CacheDirectory = "vault-heartbeat";
           NoNewPrivileges = true;
           PrivateTmp = true;
+          PrivateDevices = true;
           ProtectSystem = "strict";
           ProtectHome = true;
           ProtectKernelTunables = true;
           ProtectKernelModules = true;
           ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
           RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
           LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          SystemCallArchitectures = "native";
         };
       };
     };

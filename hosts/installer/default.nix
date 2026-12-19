@@ -19,6 +19,7 @@ let
       pkgs.rclone
       pkgs.sops
       pkgs.age
+      pkgs.sbctl
       inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko
     ];
     text = ''

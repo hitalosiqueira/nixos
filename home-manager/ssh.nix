@@ -13,6 +13,8 @@ in
         hashKnownHosts = true;
         identitiesOnly = true;
         addKeysToAgent = "4h";
+        serverAliveInterval = 60;
+        serverAliveCountMax = 3;
       };
       "github github.com" = {
         hostname = "github.com";
@@ -34,8 +36,6 @@ in
           "~/.ssh/id_ed25519_sk"
           "~/.ssh/id_ed25519"
         ];
-        serverAliveInterval = 60;
-        serverAliveCountMax = 3;
       };
     };
   };

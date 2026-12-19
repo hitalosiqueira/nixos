@@ -31,7 +31,6 @@ in
     ripgrep
     fd
     jq
-    btop
     deploy-rs
     google-antigravity-cli # comando: agy
   ];

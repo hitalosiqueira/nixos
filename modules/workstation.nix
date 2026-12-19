@@ -227,7 +227,10 @@ in
         BraveP3AEnabled = false;
         MetricsReportingEnabled = false;
         PasswordManagerEnabled = false;
+        AutofillAddressEnabled = false;
         AutofillCreditCardEnabled = false;
+        DnsOverHttpsMode = "off";
+        WebRtcIPHandling = "disable_non_proxied_udp";
         DefaultBrowserSettingEnabled = false;
       };
     }
@@ -265,7 +268,10 @@ in
 
     (lib.mkIf cfg.laptop.enable {
       services.power-profiles-daemon.enable = lib.mkDefault true;
-      services.upower.enable = lib.mkDefault true;
+      services.upower = {
+        enable = lib.mkDefault true;
+        criticalPowerAction = lib.mkDefault "PowerOff";
+      };
       services.libinput.enable = lib.mkDefault true;
       services.thermald.enable = lib.mkDefault config.hardware.cpu.intel.updateMicrocode;
       services.logind.settings.Login.HandleLidSwitch = lib.mkDefault "suspend";
