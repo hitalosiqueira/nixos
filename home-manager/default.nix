@@ -9,6 +9,7 @@ in
 {
   imports = [
     inputs.self.homeModules.nixvim
+    inputs.nix-index-database.homeModules.nix-index
     ./brave.nix
     ./kitty.nix
     ./shell.nix
@@ -36,6 +37,12 @@ in
   ];
 
   programs.home-manager.enable = true;
+
+  programs.nix-index = {
+    enable = true;
+    enableZshIntegration = true;
+  };
+  programs.nix-index-database.comma.enable = true;
 
   programs.nh = {
     enable = true;

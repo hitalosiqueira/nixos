@@ -23,13 +23,7 @@ in
 
   networking.hostName = "vault";
 
-  services.avahi = {
-    openFirewall = false;
-    settings.publish = {
-      disable-publishing = true;
-      publish-addresses = false;
-    };
-  };
+  services.avahi.enable = false;
 
   services.openssh = {
     openFirewall = false;

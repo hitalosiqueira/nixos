@@ -38,6 +38,10 @@
       url = "github:nix-community/lanzaboote";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -295,6 +299,7 @@
         // nixpkgs.lib.optionalAttrs (sys == system) {
           installer-iso = (mkHost [ ./hosts/installer ]).config.system.build.isoImage;
           vault-test = import ./tests/vault.nix { inherit pkgs inputs; };
+          workstation-test = import ./tests/workstation.nix { inherit pkgs inputs; };
           workstation-backup-test = import ./tests/workstation-backup.nix { inherit pkgs inputs; };
         }
       );

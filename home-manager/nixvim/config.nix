@@ -29,6 +29,11 @@
             current_line_blame = true;
           };
         };
+        lualine = {
+          enable = true;
+          settings.options.theme = "catppuccin";
+        };
+        nvim-autopairs.enable = true;
         nvim-surround.enable = true;
         telescope.enable = true;
         undotree.enable = true;

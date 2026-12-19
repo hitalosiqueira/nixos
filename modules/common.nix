@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -9,12 +10,15 @@ let
 in
 {
   nix = {
+    registry.nixpkgs.flake = inputs.nixpkgs;
     settings = {
       experimental-features = [
         "nix-command"
         "flakes"
       ];
       auto-optimise-store = lib.mkDefault true;
+      min-free = lib.mkDefault (5 * 1024 * 1024 * 1024);
+      max-free = lib.mkDefault (20 * 1024 * 1024 * 1024);
     };
     gc = {
       automatic = lib.mkDefault true;
@@ -44,7 +48,7 @@ in
 
   # Enable mDNS (.local) resolution across the LAN.
   services.avahi = {
-    enable = true;
+    enable = lib.mkDefault true;
     nssmdns4 = true;
   };
 
@@ -90,6 +94,9 @@ in
     memoryPercent = lib.mkDefault 50;
   };
 
+  # Restrict sudo execution to members of @wheel.
+  security.sudo.execWheelOnly = lib.mkDefault true;
+
   # Kernel and network hardening (loose rp_filter keeps Tailscale asymmetric routing working).
   boot.kernel.sysctl = {
     "net.ipv4.tcp_syncookies" = lib.mkDefault 1;
@@ -105,6 +112,10 @@ in
     "net.ipv6.conf.default.accept_redirects" = lib.mkDefault 0;
     "kernel.kptr_restrict" = lib.mkOverride 900 2;
     "kernel.dmesg_restrict" = lib.mkOverride 900 1;
+    "kernel.yama.ptrace_scope" = lib.mkDefault 1;
+    "kernel.unprivileged_bpf_disabled" = lib.mkDefault 1;
+    "net.core.bpf_jit_harden" = lib.mkDefault 2;
+    "fs.suid_dumpable" = lib.mkDefault 0;
   };
 
   # Enable Tailscale for private mesh networking and HTTPS.

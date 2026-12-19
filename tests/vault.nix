@@ -16,6 +16,7 @@ pkgs.testers.runNixOSTest {
 
       networking.hostName = "vault";
 
+      services.avahi.enable = false;
       services.openssh.openFirewall = false;
       networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
         22
@@ -46,9 +47,13 @@ pkgs.testers.runNixOSTest {
     vault.start()
     vault.wait_for_unit("multi-user.target")
 
-    # 1. Vaultwarden responds locally on 127.0.0.1:8222 only
+    # 1. Vaultwarden responds locally on 127.0.0.1:8222 only and blocks outbound network egress
     vault.wait_for_unit("vaultwarden.service")
     vault.wait_for_open_port(8222)
+    vw_deny = vault.succeed("systemctl show vaultwarden.service -p IPAddressDeny --value").strip().split()
+    vw_allow = vault.succeed("systemctl show vaultwarden.service -p IPAddressAllow --value").strip().split()
+    assert set(vw_deny) == {"0.0.0.0/0", "::/0"}, f"Unexpected IPAddressDeny: {vw_deny}"
+    assert set(vw_allow) == {"127.0.0.0/8", "::1/128"}, f"Unexpected IPAddressAllow: {vw_allow}"
     vault.succeed("curl -fsS http://127.0.0.1:8222/alive")
     listen = vault.succeed("ss -tlnH 'sport = :8222'")
     assert "127.0.0.1:8222" in listen, f"Expected Vaultwarden on 127.0.0.1:8222, got: {listen}"
@@ -82,12 +87,15 @@ pkgs.testers.runNixOSTest {
     assert "DNSOverTLS=opportunistic" in resolved_conf, resolved_conf
     assert "MulticastDNS=false" in resolved_conf, resolved_conf
 
-    # 4. Hardened SSH & Tailscale-only firewall rules
+    # 4. Hardened SSH, Avahi disabled & Tailscale-only firewall rules
+    vault.fail("systemctl is-active avahi-daemon.service")
     vault.wait_for_unit("sshd.service")
     vault.succeed("sshd -t -f /etc/ssh/sshd_config")
     sshd_cfg = vault.succeed("cat /etc/ssh/sshd_config")
     assert "PasswordAuthentication no" in sshd_cfg, sshd_cfg
     assert "PermitRootLogin no" in sshd_cfg, sshd_cfg
+    assert "X11Forwarding no" in sshd_cfg, sshd_cfg
+    assert "ClientAliveInterval 300" in sshd_cfg, sshd_cfg
     fw = vault.succeed("nft list table inet nixos-fw")
     ts_rules = [line for line in fw.splitlines() if 'iifname "tailscale0"' in line and "accept" in line]
     ts_blob = "\n".join(ts_rules)
@@ -99,6 +107,10 @@ pkgs.testers.runNixOSTest {
     assert vault.succeed("sysctl -n net.ipv4.conf.all.rp_filter").strip() == "2"
     assert vault.succeed("sysctl -n kernel.kptr_restrict").strip() == "2"
     assert vault.succeed("sysctl -n kernel.dmesg_restrict").strip() == "1"
+    assert vault.succeed("sysctl -n kernel.yama.ptrace_scope").strip() == "1"
+    assert vault.succeed("sysctl -n kernel.unprivileged_bpf_disabled").strip() == "1"
+    assert vault.succeed("sysctl -n net.core.bpf_jit_harden").strip() == "2"
+    assert vault.succeed("sysctl -n fs.suid_dumpable").strip() == "0"
 
     # 6. Shared notify-failure@ unit delivers logs and headers via HTTP POST
     vault.succeed("echo 'http://127.0.0.1:18080/vault-test' > /run/test-ntfy-url")

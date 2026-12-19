@@ -51,6 +51,7 @@ jobs:
             echo ""
           done
           nix build --no-link .#vault-test
+          nix build --no-link .#workstation-test
           nix build --no-link .#workstation-backup-test
 
       - name: Create Pull Request
@@ -61,6 +62,6 @@ jobs:
           body: |
             Automated weekly `nix flake update`.
 
-            All `nix flake check` checks, NixOS host/package evaluations, and VM integration tests (`vault-test`, `workstation-backup-test`) passed against the updated `flake.lock`.
+            All `nix flake check` checks, NixOS host/package evaluations, and VM integration tests (`vault-test`, `workstation-test`, `workstation-backup-test`) passed against the updated `flake.lock`.
           branch: flake-update
           delete-branch: true

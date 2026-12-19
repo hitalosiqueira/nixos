@@ -33,7 +33,13 @@ in
         INVITATIONS_ALLOWED = false;
         SHOW_PASSWORD_HINT = false;
         WEBSOCKET_ENABLED = true;
+        DISABLE_ICON_DOWNLOAD = true;
       };
+    };
+
+    systemd.services.vaultwarden.serviceConfig = {
+      IPAddressDeny = "any";
+      IPAddressAllow = "localhost";
     };
 
     systemd.services.backup-vaultwarden.serviceConfig = {

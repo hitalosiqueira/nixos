@@ -1,7 +1,7 @@
 { lib, ... }:
 {
   services.avahi = {
-    enable = true;
+    enable = lib.mkDefault true;
     nssmdns4 = true;
     openFirewall = lib.mkDefault true;
     settings.publish = {
@@ -25,9 +25,12 @@
       PermitRootLogin = lib.mkDefault "no";
       AllowAgentForwarding = false;
       AllowTcpForwarding = false;
+      X11Forwarding = false;
       PermitTunnel = "no";
       MaxAuthTries = 3;
       LoginGraceTime = 30;
+      ClientAliveInterval = 300;
+      ClientAliveCountMax = 2;
     };
   };
 }

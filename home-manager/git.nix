@@ -26,9 +26,14 @@ in
           st = "status";
         };
         init.defaultBranch = "main";
+        branch.sort = "-committerdate";
         commit.verbose = true;
+        diff.algorithm = "histogram";
+        fetch.prune = true;
         pull.rebase = true;
+        push.autoSetupRemote = true;
         merge.conflictStyle = "zdiff3";
+        rerere.enabled = true;
       };
     };
 

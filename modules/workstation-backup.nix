@@ -132,6 +132,7 @@ in
         "${homeDir}/.gnupg"
         "${homeDir}/.yubico"
         "${homeDir}/.config/sops"
+        "${homeDir}/.local/share/atuin"
         "${homeDir}/Documents"
         "${homeDir}/Pictures"
         "${homeDir}/Projects"
@@ -289,6 +290,8 @@ in
           LockPersonality = true;
           MemoryDenyWriteExecute = true;
           SystemCallArchitectures = "native";
+          Nice = 19;
+          IOSchedulingClass = "idle";
           ReadWritePaths = lib.optional isLocalRepo cfg.repository;
         };
       };
