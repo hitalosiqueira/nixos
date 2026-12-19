@@ -32,3 +32,24 @@ jobs:
           echo ""
           nix eval --raw .#packages.x86_64-linux.nixvim.drvPath
           echo ""
+
+  vault-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable KVM for Nix sandbox
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+          fi
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+
+      - name: Magic Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@v15
+
+      - name: Run Vault NixOS VM integration test
+        run: nix build --no-link .#vault-test

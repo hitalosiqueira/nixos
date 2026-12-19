@@ -25,9 +25,19 @@ pkgs.testers.runNixOSTest {
         services = [ "vaultwarden" ];
       };
 
+      services.restic.backups.vaultwarden = {
+        repository = "/var/lib/test-restic-repo";
+        initialize = true;
+        paths = [ config.services.vaultwarden.backupDir ];
+        passwordFile = toString (pkgs.writeText "test-restic-password" "test-passphrase-for-vm");
+        runCheck = true;
+        checkOpts = [ "--read-data-subset=10%" ];
+      };
+
       environment.systemPackages = [
         pkgs.caddy
         pkgs.curl
+        pkgs.jq
         pkgs.openssh
         pkgs.python3
       ];
@@ -102,5 +112,25 @@ pkgs.testers.runNixOSTest {
     assert '"path": "/vault-test"' in received, received
     assert '"title": "vault: vaultwarden failed"' in received, received
     assert '"priority": "high"' in received, received
+
+    # 7. End-to-end Restic backup -> wipe -> restore disaster-recovery drill
+    vault.succeed("systemctl start restic-backups-vaultwarden.service")
+    snap_count = vault.succeed("restic-vaultwarden snapshots --json | jq length").strip()
+    assert snap_count == "1", f"Expected 1 Restic snapshot, got: {snap_count}"
+
+    vault.succeed("""
+      set -euo pipefail
+      systemctl stop vaultwarden.service
+      rm -rf /tmp/vw-restore
+      restic-vaultwarden restore latest --target /tmp/vw-restore
+      rm -f /var/lib/vaultwarden/db.sqlite3 /var/lib/vaultwarden/db.sqlite3-wal /var/lib/vaultwarden/db.sqlite3-shm
+      cp -a /tmp/vw-restore/var/backup/vaultwarden/. /var/lib/vaultwarden/
+      chown -R vaultwarden:vaultwarden /var/lib/vaultwarden
+      rm -rf /tmp/vw-restore
+      systemctl start vaultwarden.service
+    """)
+    vault.wait_for_unit("vaultwarden.service")
+    vault.wait_for_open_port(8222)
+    vault.succeed("curl -fsS http://127.0.0.1:8222/alive")
   '';
 }
