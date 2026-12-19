@@ -9,29 +9,29 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 ## Features
 
-- **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM` on Wayland) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, vim-style tiling/navigation shortcuts, and declarative system fonts (`Inter`, `Noto`, `Noto Color Emoji`, and `JetBrainsMono`/`MesloLG` Nerd Fonts). Caps Lock is remapped to Ctrl.
+- **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM` on Wayland) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, vim-style tiling/navigation shortcuts, declarative workspace rules & autostart (`kitty`, Brave, Spotify), hardened `kscreenlocker` (5-minute idle lock, lock on resume, 0s grace), and declarative system fonts (`Inter`, `Noto`, `Noto Color Emoji`, and `JetBrainsMono`/`MesloLG` Nerd Fonts). Caps Lock is remapped to Ctrl.
 - **Security & Hardware Keys**:
-  - YubiKey authentication via PAM U2F (`login`, `sudo`, `kde` lock screen, and `polkit-1`) with touch cue.
-  - GnuPG agent (`pcscd`) for GPG operations, and OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`) for SSH keys.
-  - Automatic session lock via `udev` when the YubiKey is removed.
+  - YubiKey authentication via PAM U2F (`sudo`, `kde` lock screen, and `polkit-1`) with touch cue; password at initial login/SDDM so `pam_kwallet5` unlocks automatically.
+  - YubiKey FIDO2 SSH (`ed25519-sk`) and hardware Git commit signing (preferring `~/.ssh/id_ed25519_sk` with software `id_ed25519` fallback), OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`), and GnuPG agent (`pcscd`).
+  - Physical port & kernel hardening: automatic session lock via `udev` on YubiKey removal, Thunderbolt device authorization (`boltd`), opt-in `USBGuard` (enabled on `hsiq`: allows boot-time devices, USB hubs, and YubiKey while blocking newly inserted unknown USB devices), `security.protectKernelImage`, and `kernel.sysrq = 0`.
   - UEFI Secure Boot (`lanzaboote`, capped at 10 generations, `systemd-boot` editor disabled) with `security.tpm2` userspace support and `nftables` firewall across all hosts.
 - **Self-Hosted Tailscale Vaultwarden (`vault`)**:
   - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints disabled, WebSockets enabled, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
   - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
-  - Off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
+  - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
   - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and pending kernel reboots (`modules/vault-alerts.nix`).
 - **Workstation Backups & Health (`hsiq`)**:
-  - Daily off-site encrypted Restic backups of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
+  - Sandboxed daily off-site encrypted Restic backups of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
   - `earlyoom` enabled alongside `zramSwap` to keep the desktop responsive under heavy memory pressure.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
-  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
+  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
   - **Kitty** and **Tmux** styled with Catppuccin Mocha, vi copy mode, and seamless `vim-tmux-navigator` pane switching.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
-- **Applications & Tooling**: Brave, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
+- **Applications & Tooling**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password manager, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
 
@@ -43,7 +43,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── .github/
 │   ├── dependabot.yml              # Weekly automated GitHub Actions version updates
 │   └── workflows/
-│       ├── ci.yml                  # GitHub Actions CI (gitleaks + flake checks + dynamic host/package eval + VM tests)
+│       ├── ci.yml                  # GitHub Actions CI (gitleaks + flake checks + host/package/devShell/app eval + VM tests)
 │       └── flake-update.yml        # Weekly scheduled flake.lock update PR workflow (with VM tests)
 ├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
 ├── flake.nix                       # Flake inputs, NixOS hosts, formatter, checks, and dev shells (`go`)
@@ -54,10 +54,10 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy.sh alert module (`vault`, `hsiq`)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
-│   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
+│   ├── vault-backup.nix            # Sandboxed sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland) + fonts + Home Manager + YubiKey + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 profile
-│   └── workstation-backup.nix      # Opt-in sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
+│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland) + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 profile
+│   └── workstation-backup.nix      # Opt-in sandboxed sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/
 │   │   └── scaffold.sh             # Shared workstation host & disko.nix scaffolding helpers
@@ -78,13 +78,14 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
+    ├── brave.nix                   # Declarative Brave extensions, Plasma browser integration & XDG MIME defaults
     ├── default.nix                 # User packages, nh, NixVim & Plasma options
-    ├── git.nix                     # Git identity, aliases, rebase & zdiff3 defaults
+    ├── git.nix                     # Git identity, YubiKey SSH signing, aliases, rebase & zdiff3 defaults
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
-    ├── plasma.nix                  # KDE Plasma 6 keybindings, KRunner, KWin settings
-    ├── shell.nix                   # Zsh, Powerlevel10k, aliases, tmux autostart
-    ├── ssh.nix                     # SSH agent and GitHub host config
+    ├── plasma.nix                  # KDE Plasma 6 keybindings, KRunner, KWin workspace rules, autostart & kscreenlocker
+    ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, aliases & tmux autostart
+    ├── ssh.nix                     # SSH agent and GitHub/vault host config (YubiKey ed25519-sk + fallback)
     ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator)
     └── nixvim/                     # Modular NixVim setup (exported as homeModules.nixvim & packages.<system>.nixvim)
         ├── default.nix             # Opt-in Home Manager module (myNixvim.enable)
@@ -122,7 +123,7 @@ nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 
 ```bash
 nix fmt
-nix flake check # formatting, statix, deadnix, dynamic shellcheck, sops, nixvim-smoke, deploy-rs
+nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-backup-test
@@ -340,7 +341,7 @@ nix flake update
 
 ### Development Shells
 
-Enter the default NixOS repo dev shell (`nixfmt`, `statix`, `deadnix`, `shellcheck`, `sops`, `age`, `ssh-to-age`, `deploy-rs` — also auto-loaded via `.envrc` + `direnv`, which configures `.githooks` automatically):
+Enter the default NixOS repo dev shell (`nixfmt`, `statix`, `deadnix`, `shellcheck`, `actionlint`, `gitleaks`, `sops`, `age`, `ssh-to-age`, `deploy-rs` — also auto-loaded via `.envrc` + `direnv`, which configures `.githooks` automatically):
 
 ```bash
 nix develop ~/nixos
