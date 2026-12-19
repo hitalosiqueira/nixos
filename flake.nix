@@ -88,12 +88,26 @@
         }/bin/test-vm";
       };
 
-      devShells.${system}.go = pkgs.mkShell {
-        packages = [
-          pkgs.go
-          pkgs.gopls
-          pkgs.delve
-        ];
+      devShells.${system} = {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            nixfmt
+            statix
+            deadnix
+            shellcheck
+            sops
+            age
+            ssh-to-age
+          ];
+        };
+
+        go = pkgs.mkShell {
+          packages = [
+            pkgs.go
+            pkgs.gopls
+            pkgs.delve
+          ];
+        };
       };
 
       formatter = forAllSystems (sys: nixpkgs.legacyPackages.${sys}.nixfmt-tree);
@@ -158,6 +172,7 @@
         }
         // nixpkgs.lib.optionalAttrs (sys == system) {
           installer-iso = (mkHost [ ./hosts/installer ]).config.system.build.isoImage;
+          vault-test = import ./tests/vault.nix { inherit pkgs; };
         }
       );
     };

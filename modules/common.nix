@@ -55,6 +55,23 @@ in
     memoryPercent = lib.mkDefault 50;
   };
 
+  # Kernel and network hardening (loose rp_filter keeps Tailscale asymmetric routing working).
+  boot.kernel.sysctl = {
+    "net.ipv4.tcp_syncookies" = lib.mkDefault 1;
+    "net.ipv4.conf.all.rp_filter" = lib.mkDefault 2;
+    "net.ipv4.conf.default.rp_filter" = lib.mkDefault 2;
+    "net.ipv4.conf.all.accept_redirects" = lib.mkDefault 0;
+    "net.ipv4.conf.default.accept_redirects" = lib.mkDefault 0;
+    "net.ipv4.conf.all.send_redirects" = lib.mkDefault 0;
+    "net.ipv4.conf.default.send_redirects" = lib.mkDefault 0;
+    "net.ipv4.conf.all.accept_source_route" = lib.mkDefault 0;
+    "net.ipv4.conf.default.accept_source_route" = lib.mkDefault 0;
+    "net.ipv6.conf.all.accept_redirects" = lib.mkDefault 0;
+    "net.ipv6.conf.default.accept_redirects" = lib.mkDefault 0;
+    "kernel.kptr_restrict" = lib.mkOverride 900 2;
+    "kernel.dmesg_restrict" = lib.mkOverride 900 1;
+  };
+
   # Enable Tailscale for private mesh networking and HTTPS.
   services.tailscale = {
     enable = true;

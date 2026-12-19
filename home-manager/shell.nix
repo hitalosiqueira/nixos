@@ -31,6 +31,7 @@
     zsh = {
       enable = true;
       autosuggestion.enable = true;
+      syntaxHighlighting.enable = true;
 
       plugins = [
         {
@@ -48,7 +49,7 @@
       '';
 
       shellAliases = {
-        update = "nh os switch";
+        update = "nh os switch ~/nixos";
         deploy-vault = "nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault";
         ngo = "nix develop ~/nixos#go";
       };

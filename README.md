@@ -35,6 +35,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 ```text
 .
+├── .envrc                          # Automatic direnv activation for the default NixOS dev shell
 ├── .github/workflows/
 │   ├── ci.yml                      # GitHub Actions CI (flake checks + host/package evaluation)
 │   └── flake-update.yml            # Weekly scheduled flake.lock update PR workflow
@@ -43,7 +44,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
-│   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, base user/packages, Avahi, Tailscale
+│   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, sysctl hardening, base user/packages, Avahi, Tailscale
+│   ├── ntfy-alerts.nix             # Shared systemd OnFailure -> ntfy.sh alert module (`vault`, `hsiq`)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
 │   ├── vault-alerts.nix            # Systemd OnFailure and smartd NVMe disk health push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
@@ -53,6 +55,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── scripts/
 │   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + optional LUKS2 + nixos-install)
 │   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end
+├── tests/
+│   └── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl & ntfy alerts
 ├── hosts/
 │   ├── hsiq/
 │   │   ├── default.nix             # Workstation host config (imports modules/workstation.nix)
@@ -106,6 +110,8 @@ deploy-vault
 ```bash
 nix fmt
 nix flake check
+# Run the full NixOS VM integration test for vault:
+nix build --no-link ~/nixos#vault-test
 ```
 
 ### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
@@ -241,6 +247,12 @@ nix flake update
 ```
 
 ### Development Shells
+
+Enter the default NixOS repo dev shell (`nixfmt`, `statix`, `deadnix`, `shellcheck`, `sops`, `age`, `ssh-to-age` — also auto-loaded via `.envrc` + `direnv`):
+
+```bash
+nix develop ~/nixos
+```
 
 Enter the Go development shell (`go`, `gopls`, `delve`):
 

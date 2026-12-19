@@ -1,3 +1,6 @@
+let
+  identity = import ../lib/identity.nix;
+in
 {
   services.ssh-agent.enable = true;
 
@@ -15,6 +18,13 @@
         hostname = "github.com";
         user = "git";
         identityFile = "~/.ssh/id_ed25519";
+      };
+      vault = {
+        hostname = "vault";
+        user = identity.username;
+        identityFile = "~/.ssh/id_ed25519";
+        serverAliveInterval = 60;
+        serverAliveCountMax = 3;
       };
     };
   };

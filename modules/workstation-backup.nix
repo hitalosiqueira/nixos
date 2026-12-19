@@ -2,40 +2,17 @@
   config,
   inputs,
   lib,
-  pkgs,
   ...
 }:
 let
   identity = import ../lib/identity.nix;
   cfg = config.services.workstationBackup;
   homeDir = "/home/${cfg.user}";
-
-  notifyScript = pkgs.writeShellApplication {
-    name = "workstation-notify-failure";
-    runtimeInputs = [
-      pkgs.curl
-      pkgs.systemd
-    ];
-    text = ''
-      UNIT="''${1:-unknown}"
-      NTFY_URL="$(cat "${config.sops.secrets."alerts/ntfy_url".path}")"
-      LOGS="$(journalctl -u "$UNIT" -n 20 --no-pager 2>&1 || true)"
-
-      curl -fsS \
-        --retry 3 \
-        --retry-delay 5 \
-        --retry-connrefused \
-        -H "Title: ${config.networking.hostName}: ''${UNIT} failed" \
-        -H "Priority: high" \
-        -H "Tags: warning,rotating_light" \
-        --data-binary "$LOGS" \
-        "$NTFY_URL"
-    '';
-  };
 in
 {
   imports = [
     inputs.sops-nix.nixosModules.sops
+    ./ntfy-alerts.nix
   ];
 
   options.services.workstationBackup = {
@@ -153,23 +130,15 @@ in
       ];
     };
 
-    systemd.services = {
-      restic-backups-workstation = {
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        unitConfig.OnFailure = lib.mkIf cfg.alerts.enable "notify-failure@%n.service";
-      };
-    }
-    // lib.optionalAttrs cfg.alerts.enable {
-      "notify-failure@" = {
-        description = "Send ntfy.sh alert when %i fails";
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${lib.getExe notifyScript} %i";
-        };
-      };
+    services.ntfyAlerts = lib.mkIf cfg.alerts.enable {
+      enable = true;
+      urlFile = config.sops.secrets."alerts/ntfy_url".path;
+      services = [ "restic-backups-workstation" ];
+    };
+
+    systemd.services.restic-backups-workstation = {
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
     };
   };
 }

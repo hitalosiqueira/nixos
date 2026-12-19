@@ -7,28 +7,6 @@
 }:
 let
   cfg = config.services.vaultAlerts;
-  notifyScript = pkgs.writeShellApplication {
-    name = "vault-notify-failure";
-    runtimeInputs = [
-      pkgs.curl
-      pkgs.systemd
-    ];
-    text = ''
-      UNIT="''${1:-unknown}"
-      NTFY_URL="$(cat "${config.sops.secrets."alerts/ntfy_url".path}")"
-      LOGS="$(journalctl -u "$UNIT" -n 20 --no-pager 2>&1 || true)"
-
-      curl -fsS \
-        --retry 3 \
-        --retry-delay 5 \
-        --retry-connrefused \
-        -H "Title: ${config.networking.hostName}: ''${UNIT} failed" \
-        -H "Priority: high" \
-        -H "Tags: warning,rotating_light" \
-        --data-binary "$LOGS" \
-        "$NTFY_URL"
-    '';
-  };
 
   smartdNotifyScript = pkgs.writeShellApplication {
     name = "vault-notify-smartd";
@@ -146,6 +124,7 @@ in
 {
   imports = [
     inputs.sops-nix.nixosModules.sops
+    ./ntfy-alerts.nix
   ];
 
   options.services.vaultAlerts = {
@@ -222,32 +201,23 @@ in
       };
     };
 
-    systemd.services = {
-      "notify-failure@" = {
-        description = "Send ntfy.sh alert when %i fails";
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${lib.getExe notifyScript} %i";
-        };
-      };
-    }
-    // lib.optionalAttrs cfg.heartbeat.enable {
+    services.ntfyAlerts = {
+      enable = true;
+      urlFile = config.sops.secrets."alerts/ntfy_url".path;
+      services = monitoredServices ++ lib.optional cfg.heartbeat.enable "vault-heartbeat";
+    };
+
+    systemd.services = lib.optionalAttrs cfg.heartbeat.enable {
       vault-heartbeat = {
         description = "Send weekly vault health heartbeat to ntfy.sh";
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
-        unitConfig.OnFailure = "notify-failure@%n.service";
         serviceConfig = {
           Type = "oneshot";
           ExecStart = lib.getExe heartbeatScript;
         };
       };
-    }
-    // lib.genAttrs monitoredServices (_: {
-      unitConfig.OnFailure = "notify-failure@%n.service";
-    });
+    };
 
     systemd.timers = lib.mkIf cfg.heartbeat.enable {
       vault-heartbeat = {

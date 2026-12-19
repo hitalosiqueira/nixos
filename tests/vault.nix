@@ -1,0 +1,106 @@
+{ pkgs }:
+pkgs.testers.runNixOSTest {
+  name = "vault-integration";
+
+  nodes.vault =
+    { config, pkgs, ... }:
+    {
+      imports = [
+        ../modules/common.nix
+        ../modules/remote-access.nix
+        ../modules/vaultwarden.nix
+        ../modules/ntfy-alerts.nix
+      ];
+
+      networking.hostName = "vault";
+
+      services.openssh.openFirewall = false;
+      networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
+        22
+      ];
+
+      services.ntfyAlerts = {
+        enable = true;
+        urlFile = "/run/test-ntfy-url";
+        services = [ "vaultwarden" ];
+      };
+
+      environment.systemPackages = [
+        pkgs.caddy
+        pkgs.curl
+        pkgs.openssh
+        pkgs.python3
+      ];
+    };
+
+  testScript = ''
+    vault.start()
+    vault.wait_for_unit("multi-user.target")
+
+    # 1. Vaultwarden responds locally on 127.0.0.1:8222 only
+    vault.wait_for_unit("vaultwarden.service")
+    vault.wait_for_open_port(8222)
+    vault.succeed("curl -fsS http://127.0.0.1:8222/alive")
+    listen = vault.succeed("ss -tlnH 'sport = :8222'")
+    assert "127.0.0.1:8222" in listen, f"Expected Vaultwarden on 127.0.0.1:8222, got: {listen}"
+    assert "0.0.0.0:8222" not in listen, f"Vaultwarden should not bind 0.0.0.0: {listen}"
+
+    # 2. Local Vaultwarden backup runs and enforces UMask 0077
+    vault.succeed("systemctl start backup-vaultwarden.service")
+    vault.succeed("test -f /var/backup/vaultwarden/db.sqlite3")
+    mode = vault.succeed("stat -c '%a' /var/backup/vaultwarden/db.sqlite3").strip()
+    assert mode == "600", f"Expected backup db mode 600, got: {mode}"
+
+    # 3. Caddy configuration includes all security headers and validates cleanly
+    caddy_conf = vault.succeed("cat /etc/caddy/caddy_config")
+    for header in [
+        "Strict-Transport-Security",
+        "X-Content-Type-Options",
+        "X-Frame-Options",
+        "Referrer-Policy",
+        "Permissions-Policy",
+    ]:
+        assert header in caddy_conf, f"Missing security header {header} in Caddyfile"
+    vault.succeed("caddy validate --config /etc/caddy/caddy_config --adapter caddyfile")
+
+    # 4. Hardened SSH & Tailscale-only firewall rules
+    vault.wait_for_unit("sshd.service")
+    vault.succeed("sshd -t -f /etc/ssh/sshd_config")
+    sshd_cfg = vault.succeed("cat /etc/ssh/sshd_config")
+    assert "PasswordAuthentication no" in sshd_cfg, sshd_cfg
+    assert "PermitRootLogin no" in sshd_cfg, sshd_cfg
+    fw = vault.succeed("iptables -S nixos-fw")
+    assert "-i tailscale0 -p tcp -m tcp --dport 22 -j nixos-fw-accept" in fw, fw
+    assert "-i tailscale0 -p tcp -m tcp --dport 443 -j nixos-fw-accept" in fw, fw
+
+    # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2)
+    assert vault.succeed("sysctl -n net.ipv4.tcp_syncookies").strip() == "1"
+    assert vault.succeed("sysctl -n net.ipv4.conf.all.rp_filter").strip() == "2"
+    assert vault.succeed("sysctl -n kernel.kptr_restrict").strip() == "2"
+    assert vault.succeed("sysctl -n kernel.dmesg_restrict").strip() == "1"
+
+    # 6. Shared notify-failure@ unit delivers logs and headers via HTTP POST
+    vault.succeed("echo 'http://127.0.0.1:18080/vault-test' > /run/test-ntfy-url")
+    vault.succeed("""
+      systemd-run --unit=mock-ntfy ${pkgs.python3}/bin/python3 -c '
+    import http.server, json
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(n).decode("utf-8", "replace")
+            with open("/run/ntfy-received.json", "w") as f:
+                json.dump({"path": self.path, "title": self.headers.get("Title"), "priority": self.headers.get("Priority"), "body_len": len(body)}, f)
+            self.send_response(200)
+            self.end_headers()
+    http.server.HTTPServer(("127.0.0.1", 18080), H).serve_forever()
+    '
+    """)
+    vault.wait_for_open_port(18080)
+    vault.succeed("systemctl start notify-failure@vaultwarden.service")
+    vault.wait_for_file("/run/ntfy-received.json")
+    received = vault.succeed("cat /run/ntfy-received.json")
+    assert '"path": "/vault-test"' in received, received
+    assert '"title": "vault: vaultwarden failed"' in received, received
+    assert '"priority": "high"' in received, received
+  '';
+}
