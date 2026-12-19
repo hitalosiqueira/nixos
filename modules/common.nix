@@ -42,6 +42,19 @@ in
     nssmdns4 = true;
   };
 
+  # Enable periodic SSD/NVMe TRIM and cap systemd-journald disk usage.
+  services.fstrim.enable = lib.mkDefault true;
+
+  services.journald.settings.Journal = {
+    SystemMaxUse = lib.mkDefault "500M";
+  };
+
+  # Compressed in-RAM swap protects both workstations and headless servers from OOM kills.
+  zramSwap = {
+    enable = lib.mkDefault true;
+    memoryPercent = lib.mkDefault 50;
+  };
+
   # Enable Tailscale for private mesh networking and HTTPS.
   services.tailscale = {
     enable = true;

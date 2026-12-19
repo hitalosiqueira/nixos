@@ -54,6 +54,10 @@ in
       paths = [ config.services.vaultwarden.backupDir ];
       passwordFile = config.sops.secrets."restic/password".path;
       rcloneConfigFile = config.sops.secrets."restic/rclone_conf".path;
+      runCheck = true;
+      checkOpts = [
+        "--read-data-subset=10%"
+      ];
       pruneOpts = [
         "--keep-daily 7"
         "--keep-weekly 4"
@@ -66,7 +70,10 @@ in
         "network-online.target"
         "backup-vaultwarden.service"
       ];
-      wants = [ "network-online.target" ];
+      wants = [
+        "network-online.target"
+        "backup-vaultwarden.service"
+      ];
     };
   };
 }

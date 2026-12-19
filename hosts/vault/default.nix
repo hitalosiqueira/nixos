@@ -18,6 +18,7 @@ in
     enable = true;
     efiSupport = true;
     efiInstallAsRemovable = true;
+    configurationLimit = 10;
   };
 
   networking.hostName = "vault";

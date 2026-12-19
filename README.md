@@ -18,8 +18,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints disabled, WebSockets enabled, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
   - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
-  - Off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) managed via `sops-nix` (`modules/vault-backup.nix`).
-  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, or backup services fail (`modules/vault-alerts.nix`).
+  - Off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
+  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, plus `smartd` NVMe disk health alerts (`modules/vault-alerts.nix`).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
@@ -39,12 +39,12 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
-│   ├── common.nix                  # Shared Nix settings, weekly GC, timezone, base user/packages, Avahi, Tailscale
+│   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, base user/packages, Avahi, Tailscale
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
-│   ├── vault-alerts.nix            # Systemd OnFailure push alerts via ntfy.sh + sops-nix
-│   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups to Google Drive
+│   ├── vault-alerts.nix            # Systemd OnFailure and smartd NVMe disk health push alerts via ntfy.sh + sops-nix
+│   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   └── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd + zramSwap profile
+│   └── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd profile
 ├── scripts/
 │   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + optional LUKS2 + nixos-install)
 │   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end
