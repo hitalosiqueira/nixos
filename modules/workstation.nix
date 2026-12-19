@@ -60,8 +60,8 @@ in
           "integrity"
           "confidentiality"
         ];
-        default = "integrity";
-        description = "Linux kernel lockdown mode to enforce when Secure Boot is enabled.";
+        default = "none";
+        description = "Optional Linux kernel lockdown mode to enforce when Secure Boot is enabled (integrity/confidentiality require a custom-built kernel with signed modules, since stock nixpkgs kernels leave CONFIG_MODULE_SIG_KEY empty).";
       };
 
       autoProvision = lib.mkOption {

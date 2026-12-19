@@ -14,7 +14,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - YubiKey authentication via PAM U2F (`login`, `sudo`, `kde` lock screen, and `polkit-1`) with touch cue.
   - GnuPG agent (`pcscd`) for GPG operations, and OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`) for SSH keys.
   - Automatic session lock via `udev` when the YubiKey is removed.
-  - UEFI Secure Boot (`lanzaboote`, capped at 10 generations, `systemd-boot` editor disabled, `lockdown=integrity`) with `security.tpm2` userspace support and `nftables` firewall across all hosts.
+  - UEFI Secure Boot (`lanzaboote`, capped at 10 generations, `systemd-boot` editor disabled) with `security.tpm2` userspace support and `nftables` firewall across all hosts.
 - **Self-Hosted Tailscale Vaultwarden (`vault`)**:
   - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints disabled, WebSockets enabled, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
@@ -130,7 +130,7 @@ nix build --no-link ~/nixos#workstation-backup-test
 
 ### Enable UEFI Secure Boot (`lanzaboote`) on a Workstation
 
-Workstations install `sbctl` and support opt-in Secure Boot signing via `workstation.secureBoot.enable` (which also enforces `lockdown=integrity`, disables the `systemd-boot` kernel command-line editor, enables `security.tpm2`, and includes `/var/lib/sbctl` in encrypted workstation Restic backups).
+Workstations install `sbctl` and support opt-in Secure Boot signing via `workstation.secureBoot.enable` (which disables the `systemd-boot` kernel command-line editor, enables `security.tpm2`, and includes `/var/lib/sbctl` in encrypted workstation Restic backups).
 
 - **Existing workstation** (with UEFI Secure Boot in Setup Mode):
   ```bash
@@ -220,7 +220,7 @@ If `vault`'s NVMe fails or you rebuild `vault` on new hardware:
 | `--laptop` | off | Enables `workstation.laptop.enable` (`power-profiles-daemon`, `upower`, Intel-only `thermald`, `libinput`, lid suspend) |
 | `--gpu <none\|intel\|amd\|nvidia\|nvidia-open>` | `none` | Configures `workstation.gpu` driver & hardware acceleration profile |
 | `--no-yubikey` | off | Disables `workstation.yubikey.enable` (PAM U2F, `pcscd`, udev auto-lock) |
-| `--secure-boot` | off | Enables `workstation.secureBoot` (`lanzaboote` auto-provisioning, `lockdown=integrity`, TPM2; requires `systemd-boot`) |
+| `--secure-boot` | off | Enables `workstation.secureBoot` (`lanzaboote` auto-provisioning, TPM2; requires `systemd-boot`) |
 | `--enable-backup` / `--backup-repo <url>` | off | Enables `services.workstationBackup` (default repo: `rclone:gdrive:<host>-restic`) |
 | `--age-key-file <path>` | — | Installs your `sops` age private key to `~/.config/sops/age/keys.txt` (`0600`) |
 | `--restore-from <repo>` | — | Restores user data & keys from a Restic snapshot (`--restore-snapshot`, default `latest`) |
