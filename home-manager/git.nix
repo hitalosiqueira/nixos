@@ -1,9 +1,12 @@
+let
+  identity = import ../lib/identity.nix;
+in
 {
   programs.git = {
     enable = true;
     settings = {
-      user.name = "Hitalo Siqueira";
-      user.email = "hsiqueira10@gmail.com";
+      user.name = identity.fullName;
+      user.email = identity.email;
       alias = {
         br = "branch";
         ci = "commit";

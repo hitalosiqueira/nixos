@@ -39,45 +39,46 @@
       ...
     }@inputs:
     let
+      identity = import ./lib/identity.nix;
       system = "x86_64-linux";
       supportedSystems = [
-        "x86_64-linux"
+        system
         "aarch64-linux"
         "x86_64-darwin"
         "aarch64-darwin"
       ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       pkgs = import nixpkgs { inherit system; };
+      nixvimConfig = ./home-manager/nixvim/config.nix;
+
+      mkHost =
+        modules:
+        nixpkgs.lib.nixosSystem {
+          inherit system modules;
+          specialArgs = { inherit inputs; };
+        };
     in
     {
       homeModules.nixvim = import ./home-manager/nixvim {
         inherit (inputs) nixvim nixpkgs;
       };
 
-      nixvimModules.default = ./home-manager/nixvim/config.nix;
+      nixvimModules.default = nixvimConfig;
       nixosConfigurations = {
-        hsiq = nixpkgs.lib.nixosSystem {
-          specialArgs = { inherit inputs; };
-          inherit system;
-          modules = [
-            ./hosts/hsiq
-            home-manager.nixosModules.home-manager
-            {
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-              home-manager.users.hsiq = import ./home-manager;
-              home-manager.extraSpecialArgs = { inherit inputs; };
-            }
-          ];
-        };
+        hsiq = mkHost [
+          ./hosts/hsiq
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.users.${identity.username} = import ./home-manager;
+            home-manager.extraSpecialArgs = { inherit inputs; };
+          }
+        ];
 
-        vault = nixpkgs.lib.nixosSystem {
-          specialArgs = { inherit inputs; };
-          inherit system;
-          modules = [
-            ./hosts/vault
-          ];
-        };
+        vault = mkHost [
+          ./hosts/vault
+        ];
       };
 
       devShells.${system}.go = pkgs.mkShell {
@@ -94,16 +95,12 @@
           nixvim = inputs.nixvim.legacyPackages.${sys}.makeNixvimWithModule {
             module = [
               { nixpkgs.source = nixpkgs; }
-              ./home-manager/nixvim/config.nix
+              nixvimConfig
             ];
           };
         }
         // nixpkgs.lib.optionalAttrs (sys == system) {
-          installer-iso =
-            (nixpkgs.lib.nixosSystem {
-              inherit system;
-              modules = [ ./hosts/installer ];
-            }).config.system.build.isoImage;
+          installer-iso = (mkHost [ ./hosts/installer ]).config.system.build.isoImage;
         }
       );
     };

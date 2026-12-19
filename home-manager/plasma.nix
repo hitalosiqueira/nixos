@@ -2,12 +2,67 @@
   config,
   lib,
   inputs,
-  pkgs,
   ...
 }:
 
 let
   cfg = config.plasma;
+
+  desktopKeys = lib.take cfg.workspaces [
+    {
+      key = "1";
+      shifted = "!";
+    }
+    {
+      key = "2";
+      shifted = "@";
+    }
+    {
+      key = "3";
+      shifted = "#";
+    }
+    {
+      key = "4";
+      shifted = "$";
+    }
+    {
+      key = "5";
+      shifted = "%";
+    }
+    {
+      key = "6";
+      shifted = "^";
+    }
+    {
+      key = "7";
+      shifted = "&";
+    }
+    {
+      key = "8";
+      shifted = "*";
+    }
+    {
+      key = "9";
+      shifted = "(";
+    }
+    {
+      key = "0";
+      shifted = ")";
+    }
+  ];
+
+  desktopShortcuts = lib.listToAttrs (
+    lib.concatLists (
+      lib.imap1 (i: k: [
+        (lib.nameValuePair "Switch to Desktop ${toString i}" "Meta+${k.key}")
+        (lib.nameValuePair "Window to Desktop ${toString i}" "Meta+${k.shifted}")
+      ]) desktopKeys
+    )
+  );
+
+  taskManagerUnbinds = lib.listToAttrs (
+    map (i: lib.nameValuePair "activate task manager entry ${toString i}" "") (lib.range 1 10)
+  );
 in
 {
   imports = [
@@ -56,31 +111,7 @@ in
         "powerProfile" = "";
       };
 
-      shortcuts.kwin = {
-        # Switch workspaces
-        "Switch to Desktop 1" = "Meta+1";
-        "Switch to Desktop 2" = "Meta+2";
-        "Switch to Desktop 3" = "Meta+3";
-        "Switch to Desktop 4" = "Meta+4";
-        "Switch to Desktop 5" = "Meta+5";
-        "Switch to Desktop 6" = "Meta+6";
-        "Switch to Desktop 7" = "Meta+7";
-        "Switch to Desktop 8" = "Meta+8";
-        "Switch to Desktop 9" = "Meta+9";
-        "Switch to Desktop 10" = "Meta+0";
-
-        # Move active window
-        "Window to Desktop 1" = "Meta+!";
-        "Window to Desktop 2" = "Meta+@";
-        "Window to Desktop 3" = "Meta+#";
-        "Window to Desktop 4" = "Meta+$";
-        "Window to Desktop 5" = "Meta+%";
-        "Window to Desktop 6" = "Meta+^";
-        "Window to Desktop 7" = "Meta+&";
-        "Window to Desktop 8" = "Meta+*";
-        "Window to Desktop 9" = "Meta+(";
-        "Window to Desktop 10" = "Meta+)";
-
+      shortcuts.kwin = desktopShortcuts // {
         "Window Close" = "Meta+Q";
 
         # Focus windows
@@ -102,20 +133,8 @@ in
         "Move Window Right" = "";
         "Move Window Up" = "";
         "Move Window Down" = "";
-
       };
-      shortcuts.plasmashell = {
-        "activate task manager entry 1" = "";
-        "activate task manager entry 2" = "";
-        "activate task manager entry 3" = "";
-        "activate task manager entry 4" = "";
-        "activate task manager entry 5" = "";
-        "activate task manager entry 6" = "";
-        "activate task manager entry 7" = "";
-        "activate task manager entry 8" = "";
-        "activate task manager entry 9" = "";
-        "activate task manager entry 10" = "";
-      };
+      shortcuts.plasmashell = taskManagerUnbinds;
       shortcuts.ksmserver = {
         "Lock Session" = [
           "Meta+Esc"
@@ -142,7 +161,7 @@ in
         launcher = {
           name = "Launcher";
           key = "Meta+D";
-          command = "krunner";
+          command = cfg.launcher;
         };
       };
 

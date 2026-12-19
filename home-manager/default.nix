@@ -3,7 +3,9 @@
   pkgs,
   ...
 }:
-
+let
+  identity = import ../lib/identity.nix;
+in
 {
   imports = [
     inputs.self.homeModules.nixvim
@@ -17,8 +19,8 @@
 
   # Home Manager needs a bit of information about you and the paths it should
   # manage.
-  home.username = "hsiq";
-  home.homeDirectory = "/home/hsiq";
+  home.username = identity.username;
+  home.homeDirectory = "/home/${identity.username}";
 
   # This value determines the Home Manager release that your configuration is
   # compatible with. This helps avoid breakage when a new Home Manager release
@@ -32,6 +34,7 @@
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
+    kdePackages.kate
     spotify
     librepods
     yubioath-flutter

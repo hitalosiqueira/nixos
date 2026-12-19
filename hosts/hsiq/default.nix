@@ -1,4 +1,9 @@
-{ inputs, pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   imports = [
@@ -6,16 +11,11 @@
     ../../modules/common.nix
   ];
 
-  services.xserver.xkb.options = "caps:ctrl_modifier";
-
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
   networking.hostName = "nixos";
-
-  # Enable networking
-  networking.networkmanager.enable = true;
 
   hardware.bluetooth = {
     enable = true;
@@ -64,17 +64,17 @@
   # Select internationalisation properties.
   i18n.defaultLocale = "en_US.UTF-8";
 
-  i18n.extraLocaleSettings = {
-    LC_ADDRESS = "pt_PT.UTF-8";
-    LC_IDENTIFICATION = "pt_PT.UTF-8";
-    LC_MEASUREMENT = "pt_PT.UTF-8";
-    LC_MONETARY = "pt_PT.UTF-8";
-    LC_NAME = "pt_PT.UTF-8";
-    LC_NUMERIC = "pt_PT.UTF-8";
-    LC_PAPER = "pt_PT.UTF-8";
-    LC_TELEPHONE = "pt_PT.UTF-8";
-    LC_TIME = "pt_PT.UTF-8";
-  };
+  i18n.extraLocaleSettings = lib.genAttrs [
+    "LC_ADDRESS"
+    "LC_IDENTIFICATION"
+    "LC_MEASUREMENT"
+    "LC_MONETARY"
+    "LC_NAME"
+    "LC_NUMERIC"
+    "LC_PAPER"
+    "LC_TELEPHONE"
+    "LC_TIME"
+  ] (_: "pt_PT.UTF-8");
 
   # Enable the X11 windowing system.
   services.xserver.enable = true;
@@ -87,11 +87,11 @@
   services.xserver.xkb = {
     layout = "us";
     variant = "";
+    options = "caps:ctrl_modifier";
   };
 
   # Make zsh the default shell
   programs.zsh.enable = true;
-  environment.shells = with pkgs; [ zsh ];
   users.defaultUserShell = pkgs.zsh;
 
   # Enable CUPS to print documents.
@@ -107,19 +107,6 @@
     pulse.enable = true;
   };
 
-  # Define a user account.
-  users.users."hsiq" = {
-    isNormalUser = true;
-    description = "Hitalo Siqueira";
-    extraGroups = [
-      "networkmanager"
-      "wheel"
-    ];
-    packages = with pkgs; [
-      kdePackages.kate
-    ];
-  };
-
   # Install firefox.
   programs.firefox.enable = true;
 
@@ -127,8 +114,6 @@
   nixpkgs.config.allowUnfree = true;
 
   environment.systemPackages = with pkgs; [
-    vim
-    git
     pam_u2f
     wl-clipboard
     openssl

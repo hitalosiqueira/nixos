@@ -13,7 +13,7 @@
       "K" = "hover";
       "<leader>k" = "signature_help";
       "<leader>ca" = "code_action";
-      "<space>rn" = "rename";
+      "<leader>rn" = "rename";
     };
   };
 
@@ -26,7 +26,7 @@
     {
       action.__raw = "vim.diagnostic.goto_next";
       key = "]d";
-      options.desc = "Previous diagnostic";
+      options.desc = "Next diagnostic";
     }
     {
       action = ":w<cr>:TestSuite";
@@ -94,7 +94,7 @@
       options.desc = "Search help";
     }
     {
-      action = ":Telescope old_files<cr>";
+      action = ":Telescope oldfiles<cr>";
       key = "<leader>so";
       options.desc = "Search recent files";
     }

@@ -65,7 +65,6 @@
         vim-repeat
         vim-rhubarb
         vim-unimpaired
-        mini-icons
       ];
     }
     (import ./autocmds.nix)

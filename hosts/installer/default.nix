@@ -1,36 +1,20 @@
 { modulesPath, ... }:
 
 let
-  sshKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKELPSMioMhwEoL77/T05CJEaN+ShSnmGv8nBTl6kTTU hsiqueira10@gmail.com";
+  identity = import ../../lib/identity.nix;
 in
 {
   imports = [
     "${modulesPath}/installer/cd-dvd/installation-cd-minimal.nix"
+    ../../modules/remote-access.nix
   ];
 
   networking.hostName = "nixos-installer";
 
-  services.avahi = {
-    enable = true;
-    nssmdns4 = true;
-    openFirewall = true;
-    publish = {
-      enable = true;
-      addresses = true;
-    };
-  };
+  services.openssh.settings.PermitRootLogin = "prohibit-password";
 
-  services.openssh = {
-    enable = true;
-    openFirewall = true;
-    settings = {
-      PermitRootLogin = "prohibit-password";
-      PasswordAuthentication = false;
-    };
-  };
-
-  users.users.root.openssh.authorizedKeys.keys = [ sshKey ];
-  users.users.nixos.openssh.authorizedKeys.keys = [ sshKey ];
+  users.users.root.openssh.authorizedKeys.keys = identity.sshKeys;
+  users.users.nixos.openssh.authorizedKeys.keys = identity.sshKeys;
 
   # Faster ISO build than default xz compression.
   isoImage.squashfsCompression = "zstd -Xcompression-level 3";

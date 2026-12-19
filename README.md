@@ -36,8 +36,11 @@ Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed wit
 ├── secrets/
 │   ├── secrets.yaml                # SOPS-encrypted secrets (`ca-key`)
 │   └── certs/ca.crt                # Local CA certificate trusted by all hosts
+├── lib/
+│   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
-│   ├── common.nix                  # Shared Nix settings, timezone, local CA trust, Avahi client
+│   ├── common.nix                  # Shared Nix settings, timezone, base user/packages, local CA trust, Avahi client, Tailscale
+│   ├── remote-access.nix           # Shared Avahi mDNS publishing and key-only OpenSSH config (`vault`, `installer`)
 │   └── vaultwarden.nix             # Vaultwarden, Caddy, sops-nix ca-key, TLS cert gen & renewal
 ├── hosts/
 │   ├── hsiq/
