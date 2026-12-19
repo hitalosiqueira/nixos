@@ -4,9 +4,9 @@
     enable = true;
     nssmdns4 = true;
     openFirewall = lib.mkDefault true;
-    publish = {
-      enable = lib.mkDefault true;
-      addresses = lib.mkDefault true;
+    settings.publish = {
+      disable-publishing = lib.mkDefault false;
+      publish-addresses = lib.mkDefault true;
     };
   };
 

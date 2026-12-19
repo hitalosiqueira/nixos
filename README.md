@@ -1,6 +1,6 @@
 # NixOS Configuration
 
-Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, and Plasma Manager.
+Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, and Plasma Manager.
 
 ## Hosts
 

@@ -22,7 +22,10 @@ in
 
   services.avahi = {
     openFirewall = false;
-    publish.enable = false;
+    settings.publish = {
+      disable-publishing = true;
+      publish-addresses = false;
+    };
   };
 
   services.openssh = {
