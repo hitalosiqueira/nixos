@@ -1,4 +1,9 @@
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   identity = import ../lib/identity.nix;
 in
@@ -40,6 +45,31 @@ in
   services.avahi = {
     enable = true;
     nssmdns4 = true;
+  };
+
+  # Encrypted DNS-over-TLS via systemd-resolved (MulticastDNS disabled to avoid Avahi conflicts).
+  services.resolved = {
+    enable = lib.mkDefault true;
+    settings.Resolve = {
+      DNSOverTLS = "opportunistic";
+      DNSSEC = "allow-downgrade";
+      MulticastDNS = "false";
+      LLMNR = "false";
+      FallbackDNS = [
+        "9.9.9.9#dns.quad9.net"
+        "1.1.1.1#cloudflare-dns.com"
+      ];
+    };
+  };
+
+  # Print package version diffs on system activation (visible in deploy-rs and nixos-rebuild).
+  system.activationScripts.diff = {
+    supportsDryActivation = true;
+    text = ''
+      if [[ -e /run/current-system ]]; then
+        ${pkgs.nvd}/bin/nvd --nix-bin-dir=${config.nix.package}/bin diff /run/current-system "$systemConfig"
+      fi
+    '';
   };
 
   # Enable periodic SSD/NVMe TRIM and cap systemd-journald disk usage.

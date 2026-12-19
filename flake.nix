@@ -34,6 +34,10 @@
       url = "github:serokell/deploy-rs";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -201,12 +205,23 @@
               nativeBuildInputs = [ pkgs.shellcheck ];
             }
             ''
-              shellcheck \
-                ${./scripts/lib/scaffold.sh} \
-                ${./scripts/bootstrap.sh} \
-                ${./scripts/bootstrap-remote.sh} \
-                ${./scripts/test-vm.sh} \
-                ${./.githooks/pre-commit}
+              find ${./scripts} -type f -name '*.sh' -exec shellcheck {} +
+              shellcheck ${./.githooks/pre-commit}
+              touch $out
+            '';
+
+        nixvim-smoke =
+          pkgs.runCommand "check-nixvim-smoke"
+            {
+              nativeBuildInputs = [ self.packages.${system}.nixvim ];
+            }
+            ''
+              HOME="$(mktemp -d)"
+              export HOME
+              nvim --headless \
+                "+lua assert(vim.g.mapleader == ' ', 'mapleader not loaded')" \
+                "+lua assert(vim.v.errmsg == ''', 'vim errmsg: ' .. vim.v.errmsg)" \
+                +qa
               touch $out
             '';
 

@@ -85,8 +85,9 @@ pkgs.testers.runNixOSTest {
     hsiq.wait_for_file("/run/ntfy-received.json")
     stale = hsiq.succeed("cat /run/ntfy-received.json")
     assert '"path": "/ws-test"' in stale, stale
-    assert '"title": "hsiq: workstation backup stale"' in stale, stale
+    assert '"title": "hsiq: workstation health alert"' in stale, stale
     assert '"priority": "high"' in stale, stale
+    assert "Failed to query latest workstation Restic snapshot" in stale, stale
 
     # 6. Sandboxed notify-failure@ delivers workstation backup failure alert
     hsiq.succeed("rm -f /run/ntfy-received.json")

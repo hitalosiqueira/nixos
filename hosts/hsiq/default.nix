@@ -15,6 +15,11 @@
 
   networking.hostName = "hsiq";
 
+  workstation = {
+    laptop.enable = true;
+    gpu = "amd";
+  };
+
   # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix.
   services.workstationBackup = {
     enable = true;

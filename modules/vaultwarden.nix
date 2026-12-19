@@ -1,59 +1,86 @@
 {
   config,
+  lib,
   ...
 }:
 let
-  domain = "vault.tail04b7a1.ts.net";
+  cfg = config.services.vaultwardenServer;
   listenAddress = "127.0.0.1";
   listenPort = 8222;
 in
 {
-  services.tailscale.permitCertUid = config.services.caddy.user;
-
-  services.vaultwarden = {
-    enable = true;
-    backupDir = "/var/backup/vaultwarden";
-
-    config = {
-      ROCKET_ADDRESS = listenAddress;
-      ROCKET_PORT = listenPort;
-      DOMAIN = "https://${domain}";
-
-      SIGNUPS_ALLOWED = false;
-      INVITATIONS_ALLOWED = false;
-      SHOW_PASSWORD_HINT = false;
-      WEBSOCKET_ENABLED = true;
+  options.services.vaultwardenServer = {
+    domain = lib.mkOption {
+      type = lib.types.str;
+      default = "vault.tail04b7a1.ts.net";
+      description = "Tailscale HTTPS domain served by Caddy in front of Vaultwarden.";
     };
   };
 
-  systemd.services.backup-vaultwarden.serviceConfig.UMask = "0077";
+  config = {
+    services.tailscale.permitCertUid = config.services.caddy.user;
 
-  services.caddy = {
-    enable = true;
-    globalConfig = ''
-      auto_https disable_redirects
-    '';
+    services.vaultwarden = {
+      enable = true;
+      backupDir = "/var/backup/vaultwarden";
 
-    virtualHosts."https://${domain}".extraConfig = ''
-      header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Content-Type-Options "nosniff"
-        X-Frame-Options "DENY"
-        Referrer-Policy "no-referrer"
-        Permissions-Policy "geolocation=(), microphone=(), camera=()"
-        -Server
-      }
+      config = {
+        ROCKET_ADDRESS = listenAddress;
+        ROCKET_PORT = listenPort;
+        DOMAIN = "https://${cfg.domain}";
 
-      reverse_proxy ${listenAddress}:${toString listenPort}
-    '';
+        SIGNUPS_ALLOWED = false;
+        INVITATIONS_ALLOWED = false;
+        SHOW_PASSWORD_HINT = false;
+        WEBSOCKET_ENABLED = true;
+      };
+    };
+
+    systemd.services.backup-vaultwarden.serviceConfig.UMask = "0077";
+
+    services.caddy = {
+      enable = true;
+      globalConfig = ''
+        auto_https disable_redirects
+      '';
+
+      virtualHosts."https://${cfg.domain}".extraConfig = ''
+        header {
+          Strict-Transport-Security "max-age=31536000; includeSubDomains"
+          X-Content-Type-Options "nosniff"
+          X-Frame-Options "DENY"
+          Referrer-Policy "no-referrer"
+          Permissions-Policy "geolocation=(), microphone=(), camera=()"
+          -Server
+        }
+
+        reverse_proxy ${listenAddress}:${toString listenPort}
+      '';
+    };
+
+    systemd.services.caddy = {
+      after = [ "tailscaled.service" ];
+      wants = [ "tailscaled.service" ];
+      serviceConfig = {
+        PrivateTmp = true;
+        ProtectSystem = "strict";
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        ProtectKernelLogs = true;
+        RestrictNamespaces = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        LockPersonality = true;
+        MemoryDenyWriteExecute = true;
+        SystemCallArchitectures = "native";
+      };
+    };
+
+    networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
+      443
+    ];
   };
-
-  systemd.services.caddy = {
-    after = [ "tailscaled.service" ];
-    wants = [ "tailscaled.service" ];
-  };
-
-  networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
-    443
-  ];
 }

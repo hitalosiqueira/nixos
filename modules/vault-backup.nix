@@ -70,10 +70,8 @@ in
         "network-online.target"
         "backup-vaultwarden.service"
       ];
-      wants = [
-        "network-online.target"
-        "backup-vaultwarden.service"
-      ];
+      wants = [ "network-online.target" ];
+      requires = [ "backup-vaultwarden.service" ];
     };
   };
 }

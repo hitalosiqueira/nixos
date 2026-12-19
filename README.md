@@ -47,13 +47,13 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
-│   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, sysctl hardening, base user/packages, Avahi, Tailscale
+│   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, sysctl hardening, DNS-over-TLS, nvd diff, Avahi, Tailscale
 │   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy.sh alert module (`vault`, `hsiq`)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd + earlyoom profile
+│   ├── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd + earlyoom + rootless Podman + lanzaboote Secure Boot profile
 │   └── workstation-backup.nix      # Opt-in sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/
@@ -119,10 +119,22 @@ nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 
 ```bash
 nix fmt
-nix flake check
+nix flake check # formatting, statix, deadnix, dynamic shellcheck, sops, nixvim-smoke, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-backup-test
+```
+
+### Enable UEFI Secure Boot (`lanzaboote`) on a Workstation
+
+Workstations install `sbctl` and support opt-in Secure Boot signing via `workstation.secureBoot.enable`. With UEFI Secure Boot in Setup Mode:
+
+```bash
+sudo sbctl create-keys
+# Set `workstation.secureBoot.enable = true;` in hosts/<host>/default.nix, then:
+nh os switch ~/nixos
+sudo sbctl verify
+sudo sbctl enroll-keys --microsoft
 ```
 
 ### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
@@ -200,7 +212,7 @@ If `vault`'s NVMe fails or you rebuild `vault` on new hardware:
 | `--bootloader <grub\|systemd-boot>` | `grub` | Hybrid BIOS/UEFI `grub`, or pure-UEFI `systemd-boot` |
 | `--swap-size <size\|none>` | `4G` | Swap partition size (`none` disables swap) |
 | `--encrypt` / `--luks-password <pass>` | off | LUKS2 full-disk encryption for root + random-key swap |
-| `--laptop` | off | Enables `workstation.laptop.enable` (`power-profiles-daemon`, `upower`, `thermald`, `libinput`, lid suspend) |
+| `--laptop` | off | Enables `workstation.laptop.enable` (`power-profiles-daemon`, `upower`, Intel-only `thermald`, `libinput`, lid suspend) |
 | `--gpu <none\|intel\|amd\|nvidia\|nvidia-open>` | `none` | Configures `workstation.gpu` driver & hardware acceleration profile |
 | `--no-yubikey` | off | Disables `workstation.yubikey.enable` (PAM U2F, `pcscd`, udev auto-lock) |
 | `--enable-backup` / `--backup-repo <url>` | off | Enables `services.workstationBackup` (default repo: `rclone:gdrive:<host>-restic`) |

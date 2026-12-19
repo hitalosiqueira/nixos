@@ -62,7 +62,8 @@ pkgs.testers.runNixOSTest {
     mode = vault.succeed("stat -c '%a' /var/backup/vaultwarden/db.sqlite3").strip()
     assert mode == "600", f"Expected backup db mode 600, got: {mode}"
 
-    # 3. Caddy configuration includes all security headers and validates cleanly
+    # 3. Caddy starts under systemd sandboxing, includes all security headers, and validates cleanly
+    vault.wait_for_unit("caddy.service")
     caddy_conf = vault.succeed("cat /etc/caddy/caddy_config")
     for header in [
         "Strict-Transport-Security",
@@ -73,6 +74,12 @@ pkgs.testers.runNixOSTest {
     ]:
         assert header in caddy_conf, f"Missing security header {header} in Caddyfile"
     vault.succeed("caddy validate --config /etc/caddy/caddy_config --adapter caddyfile")
+
+    # 3b. systemd-resolved is active with DNS-over-TLS and Avahi-safe MulticastDNS=false
+    vault.wait_for_unit("systemd-resolved.service")
+    resolved_conf = vault.succeed("cat /etc/systemd/resolved.conf")
+    assert "DNSOverTLS=opportunistic" in resolved_conf, resolved_conf
+    assert "MulticastDNS=false" in resolved_conf, resolved_conf
 
     # 4. Hardened SSH & Tailscale-only firewall rules
     vault.wait_for_unit("sshd.service")

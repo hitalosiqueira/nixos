@@ -19,6 +19,8 @@ let
       LOGS="$(journalctl -u "$UNIT" -n 20 --no-pager 2>&1 || true)"
 
       curl -fsS \
+        --connect-timeout 10 \
+        --max-time 30 \
         --retry 3 \
         --retry-delay 5 \
         --retry-connrefused \
@@ -42,6 +44,8 @@ let
       BODY="$(head -c 3500 || true)"
 
       curl -fsS \
+        --connect-timeout 10 \
+        --max-time 30 \
         --retry 3 \
         --retry-delay 5 \
         --retry-connrefused \

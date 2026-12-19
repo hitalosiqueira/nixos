@@ -13,6 +13,7 @@ in
   imports = [
     ./common.nix
     inputs.home-manager.nixosModules.home-manager
+    inputs.lanzaboote.nixosModules.lanzaboote
   ];
 
   options.workstation = {
@@ -38,6 +39,18 @@ in
       ];
       default = "none";
       description = "Optional GPU driver and hardware acceleration profile.";
+    };
+
+    containers.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable rootless Podman with Docker CLI compatibility and podman-compose.";
+    };
+
+    secureBoot.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Enable UEFI Secure Boot signing via lanzaboote (requires /var/lib/sbctl keys created with sbctl).";
     };
   };
 
@@ -135,6 +148,7 @@ in
         age
         sops
         ssh-to-age
+        sbctl
       ];
 
       nixpkgs.overlays = [
@@ -174,8 +188,31 @@ in
       services.power-profiles-daemon.enable = lib.mkDefault true;
       services.upower.enable = lib.mkDefault true;
       services.libinput.enable = lib.mkDefault true;
-      services.thermald.enable = lib.mkDefault true;
+      services.thermald.enable = lib.mkDefault config.hardware.cpu.intel.updateMicrocode;
       services.logind.settings.Login.HandleLidSwitch = lib.mkDefault "suspend";
+    })
+
+    (lib.mkIf cfg.containers.enable {
+      virtualisation.containers.enable = true;
+      virtualisation.podman = {
+        enable = true;
+        dockerCompat = true;
+        defaultNetwork.settings.dns_enabled = true;
+        autoPrune = {
+          enable = true;
+          dates = "weekly";
+        };
+      };
+
+      environment.systemPackages = [ pkgs.podman-compose ];
+    })
+
+    (lib.mkIf cfg.secureBoot.enable {
+      boot.loader.systemd-boot.enable = lib.mkForce false;
+      boot.lanzaboote = {
+        enable = true;
+        pkiBundle = "/var/lib/sbctl";
+      };
     })
 
     (lib.mkIf (cfg.gpu == "intel") {

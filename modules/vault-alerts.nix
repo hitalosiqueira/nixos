@@ -94,6 +94,8 @@ let
       fi
 
       curl -fsS \
+        --connect-timeout 10 \
+        --max-time 30 \
         --retry 3 \
         --retry-delay 5 \
         --retry-connrefused \

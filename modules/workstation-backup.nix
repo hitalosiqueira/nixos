@@ -41,21 +41,28 @@ let
           NOW_EPOCH="$(date +%s)"
           AGE_HOURS=$(( (NOW_EPOCH - SNAP_EPOCH) / 3600 ))
           if [ "$SNAP_EPOCH" -eq 0 ] || [ "$AGE_HOURS" -gt ${toString cfg.freshnessCheck.maxBackupAgeHours} ]; then
-            WARN="Latest workstation Restic snapshot is ''${AGE_HOURS}h old (last: ''${SNAP_TIME}, threshold: ${toString cfg.freshnessCheck.maxBackupAgeHours}h)."
+            WARN="''${WARN}- Latest workstation Restic snapshot is ''${AGE_HOURS}h old (last: ''${SNAP_TIME}, threshold: ${toString cfg.freshnessCheck.maxBackupAgeHours}h)."$'\n'
           fi
         else
-          WARN="Failed to query latest workstation Restic snapshot (possible rclone/OAuth or network error)."
+          WARN="''${WARN}- Failed to query latest workstation Restic snapshot (possible rclone/OAuth or network error)."$'\n'
         fi
       else
-        WARN="Restic wrapper $RESTIC_BIN not found."
+        WARN="''${WARN}- Restic wrapper $RESTIC_BIN not found."$'\n'
+      fi
+
+      DISK_PCT="$(df --output=pcent / | tail -n 1 | tr -dc '0-9')"
+      if [ -n "$DISK_PCT" ] && [ "$DISK_PCT" -ge ${toString cfg.freshnessCheck.diskWarnPercent} ]; then
+        WARN="''${WARN}- Root disk usage is ''${DISK_PCT}% (threshold: ${toString cfg.freshnessCheck.diskWarnPercent}%)."$'\n'
       fi
 
       if [ -n "$WARN" ]; then
         curl -fsS \
+          --connect-timeout 10 \
+          --max-time 30 \
           --retry 3 \
           --retry-delay 5 \
           --retry-connrefused \
-          -H "Title: ${config.networking.hostName}: workstation backup stale" \
+          -H "Title: ${config.networking.hostName}: workstation health alert" \
           -H "Priority: high" \
           -H "Tags: warning,rotating_light" \
           --data-binary "$WARN" \
@@ -183,6 +190,12 @@ in
         type = lib.types.ints.positive;
         default = 72;
         description = "Send an alert if the latest workstation Restic snapshot is older than this many hours.";
+      };
+
+      diskWarnPercent = lib.mkOption {
+        type = lib.types.ints.between 1 100;
+        default = 85;
+        description = "Send an alert when root disk usage meets or exceeds this percentage.";
       };
     };
   };
