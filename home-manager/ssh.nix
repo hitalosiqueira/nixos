@@ -17,12 +17,18 @@ in
       github = {
         hostname = "github.com";
         user = "git";
-        identityFile = "~/.ssh/id_ed25519";
+        identityFile = [
+          "~/.ssh/id_ed25519_sk"
+          "~/.ssh/id_ed25519"
+        ];
       };
       vault = {
         hostname = "vault";
         user = identity.username;
-        identityFile = "~/.ssh/id_ed25519";
+        identityFile = [
+          "~/.ssh/id_ed25519_sk"
+          "~/.ssh/id_ed25519"
+        ];
         serverAliveInterval = 60;
         serverAliveCountMax = 3;
       };
