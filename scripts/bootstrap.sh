@@ -12,6 +12,8 @@ REPO_URL="${DEFAULT_REPO_URL}"
 BRANCH=""
 REPO_PATH=""
 USER_PASSWORD=""
+ENCRYPT=0
+LUKS_PASSWORD=""
 ASSUME_YES=0
 NO_REBOOT=0
 
@@ -29,6 +31,8 @@ Options:
   --branch <branch>        Optional git branch or tag to checkout
   --repo-path <dir>        Use an existing local repository checkout instead of cloning
   --user-password <pass>   Set login password for primary user (prompted interactively if omitted)
+  --encrypt                Enable LUKS2 full-disk encryption for root (and random-key swap)
+  --luks-password <pass>   LUKS2 passphrase when --encrypt is enabled (prompted interactively if omitted)
   --yes                    Skip destructive disk-wipe confirmation prompt
   --no-reboot              Do not reboot automatically after installation
   -h, --help               Show this help message
@@ -76,6 +80,15 @@ while [[ $# -gt 0 ]]; do
       ;;
     --user-password)
       USER_PASSWORD="${2:-}"
+      shift 2
+      ;;
+    --encrypt)
+      ENCRYPT=1
+      shift
+      ;;
+    --luks-password)
+      ENCRYPT=1
+      LUKS_PASSWORD="${2:-}"
       shift 2
       ;;
     --yes)
@@ -149,6 +162,38 @@ if [[ -z "${SWAP_SIZE}" ]]; then
   SWAP_SIZE="${SWAP_SIZE:-${DEFAULT_SWAP_SIZE}}"
 fi
 
+# Prompt for LUKS2 full-disk encryption if not already enabled
+if [[ ${ENCRYPT} -eq 0 && ${INTERACTIVE} -eq 1 ]]; then
+  read -r -p "Enable LUKS2 full-disk encryption? [y/N]: " encrypt_choice
+  if [[ "${encrypt_choice}" =~ ^[Yy]$ ]]; then
+    ENCRYPT=1
+  fi
+fi
+
+# Prompt for LUKS passphrase if encryption is enabled and password was omitted
+if [[ ${ENCRYPT} -eq 1 && -z "${LUKS_PASSWORD}" ]]; then
+  if [[ ${INTERACTIVE} -eq 1 ]]; then
+    printf '\n'
+    while true; do
+      read -r -s -p "Set LUKS2 disk encryption passphrase: " luks1
+      printf '\n'
+      if [[ -z "${luks1}" ]]; then
+        warn "LUKS2 passphrase cannot be empty."
+        continue
+      fi
+      read -r -s -p "Confirm LUKS2 disk encryption passphrase: " luks2
+      printf '\n'
+      if [[ "${luks1}" == "${luks2}" ]]; then
+        LUKS_PASSWORD="${luks1}"
+        break
+      fi
+      warn "Passphrases did not match, please try again."
+    done
+  else
+    die "--luks-password is required when --encrypt is used in non-interactive mode"
+  fi
+fi
+
 # Prompt for user password if omitted in interactive mode
 if [[ -z "${USER_PASSWORD}" && ${INTERACTIVE} -eq 1 ]]; then
   printf '\n'
@@ -206,13 +251,55 @@ if [[ ! -f "${HOST_DIR}/default.nix" ]]; then
 
   SWAP_BLOCK=""
   if [[ "${SWAP_SIZE}" != "none" && "${SWAP_SIZE}" != "0" ]]; then
+    SWAP_RANDOM_ENCRYPTION="false"
+    if [[ ${ENCRYPT} -eq 1 ]]; then
+      SWAP_RANDOM_ENCRYPTION="true"
+    fi
     SWAP_BLOCK=$(cat <<EOF
           swap = {
             name = "swap";
             size = "${SWAP_SIZE}";
             content = {
               type = "swap";
-              randomEncryption = false;
+              randomEncryption = ${SWAP_RANDOM_ENCRYPTION};
+            };
+          };
+EOF
+)
+  fi
+
+  if [[ ${ENCRYPT} -eq 1 ]]; then
+    LUKS_KEYFILE="${WORK_DIR}/luks.key"
+    (umask 077 && printf '%s' "${LUKS_PASSWORD}" > "${LUKS_KEYFILE}")
+    ROOT_BLOCK=$(cat <<EOF
+          luks = {
+            name = "luks";
+            size = "100%";
+            content = {
+              type = "luks";
+              name = "crypted";
+              passwordFile = "${LUKS_KEYFILE}";
+              settings = {
+                allowDiscards = true;
+              };
+              content = {
+                type = "filesystem";
+                format = "ext4";
+                mountpoint = "/";
+              };
+            };
+          };
+EOF
+)
+  else
+    ROOT_BLOCK=$(cat <<EOF
+          root = {
+            name = "root";
+            size = "100%";
+            content = {
+              type = "filesystem";
+              format = "ext4";
+              mountpoint = "/";
             };
           };
 EOF
@@ -246,15 +333,7 @@ EOF
             };
           };
 ${SWAP_BLOCK}
-          root = {
-            name = "root";
-            size = "100%";
-            content = {
-              type = "filesystem";
-              format = "ext4";
-              mountpoint = "/";
-            };
-          };
+${ROOT_BLOCK}
         };
       };
     };
@@ -298,6 +377,7 @@ echo "========================================"
 echo "  Host:        ${HOST} ($([[ ${SCAFFOLDED} -eq 1 ]] && echo "new workstation" || echo "existing host"))"
 echo "  Target disk: ${DISK}"
 echo "  Swap size:   ${SWAP_SIZE}"
+echo "  Encryption:  $([[ ${ENCRYPT} -eq 1 ]] && echo "LUKS2 (root + random-key swap)" || echo "none")"
 echo "  Repo source: ${REPO_PATH:-${REPO_URL}}"
 echo "  User:        ${PRIMARY_USER} (password: $([[ -n "${USER_PASSWORD}" ]] && echo "will be set" || echo "not set"))"
 echo "========================================"
@@ -327,6 +407,10 @@ if command -v disko >/dev/null 2>&1; then
 else
   nix --extra-experimental-features 'nix-command flakes' \
     run github:nix-community/disko -- "${DISKO_ARGS[@]}"
+fi
+
+if [[ ${SCAFFOLDED} -eq 1 && ${ENCRYPT} -eq 1 ]]; then
+  sed -i 's|passwordFile = ".*";|askPassword = true;|' "${HOST_DIR}/disko.nix"
 fi
 
 log "Generating hardware-configuration.nix (without filesystems)"

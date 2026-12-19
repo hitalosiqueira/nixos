@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Magic Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Run flake checks (formatting, statix, deadnix, shellcheck)
+        run: nix flake check
+
+      - name: Evaluate NixOS hosts and packages
+        run: |
+          nix eval --raw .#nixosConfigurations.hsiq.config.system.build.toplevel.drvPath
+          echo ""
+          nix eval --raw .#nixosConfigurations.vault.config.system.build.toplevel.drvPath
+          echo ""
+          nix eval --raw .#packages.x86_64-linux.installer-iso.drvPath
+          echo ""
+          nix eval --raw .#packages.x86_64-linux.nixvim.drvPath
+          echo ""

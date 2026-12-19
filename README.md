@@ -12,14 +12,16 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, and vim-style tiling/navigation shortcuts. Caps Lock is remapped to Ctrl.
 - **Security & Hardware Keys**:
   - YubiKey authentication via PAM U2F (`login` and `sudo`) with touch cue.
-  - GnuPG agent with SSH support and `pcscd`.
+  - GnuPG agent (`pcscd`) for GPG operations, and OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`) for SSH keys.
   - Automatic session lock via `udev` when the YubiKey is removed.
 - **Self-Hosted Tailscale Vaultwarden (`vault`)**:
   - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints disabled, WebSockets enabled, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
   - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
-- **Terminal & Shell (`hsiq`)**:
-  - **Zsh** (default shell) with Nix-pinned Powerlevel10k, `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
+  - Off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) managed via `sops-nix` (`modules/vault-backup.nix`).
+- **Terminal, Shell & CLI Tooling (`hsiq`)**:
+  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
+  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
   - **Kitty** and **Tmux** styled with Catppuccin Mocha, vi copy mode, and seamless `vim-tmux-navigator` pane switching.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
@@ -30,16 +32,19 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 ```text
 .
-├── flake.nix                       # Flake inputs, NixOS hosts (`hsiq`, `vault`), and dev shells (`go`)
+├── .github/workflows/ci.yml        # GitHub Actions CI (flake checks + host/package evaluation)
+├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
+├── flake.nix                       # Flake inputs, NixOS hosts, formatter, checks, and dev shells (`go`)
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
-│   ├── common.nix                  # Shared Nix settings, timezone, base user/packages, Avahi client, Tailscale
+│   ├── common.nix                  # Shared Nix settings, weekly GC, timezone, base user/packages, Avahi, Tailscale
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
+│   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
 │   └── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey workstation profile
 ├── scripts/
-│   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + scaffold + nixos-install)
+│   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + optional LUKS2 + nixos-install)
 │   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end
 ├── hosts/
 │   ├── hsiq/
@@ -55,6 +60,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── default.nix                 # User packages, VS Code, Plasma options
     ├── git.nix                     # Git identity, aliases, rebase & zdiff3 defaults
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
+    ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
     ├── plasma.nix                  # KDE Plasma 6 keybindings, KRunner, KWin settings
     ├── shell.nix                   # Zsh, Powerlevel10k, aliases, tmux autostart
     ├── ssh.nix                     # SSH agent and GitHub host config
@@ -72,10 +78,10 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 ## Usage
 
-### Rebuild & Switch (`hsiq`)
+### Rebuild & Switch (`hsiq` or any workstation)
 
 ```bash
-nixos-rebuild switch --sudo --flake ~/nixos#hsiq
+nh os switch
 # or via Zsh alias:
 update
 ```
@@ -84,6 +90,26 @@ update
 
 ```bash
 nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
+# or via Zsh alias:
+deploy-vault
+```
+
+### Format & Run Checks
+
+```bash
+nix fmt
+nix flake check
+```
+
+### Off-Site `vault` Restic Backups to Google Drive (`sops-nix`)
+
+`vault` runs daily encrypted Restic backups of `/var/backup/vaultwarden` to Google Drive (`rclone:gdrive:vaultwarden-restic`, using least-privilege `drive.file` scope). Secrets live encrypted in `secrets/vault.yaml` for both your admin age key and `vault`'s SSH host key.
+
+To trigger or inspect backups manually on `vault`:
+
+```bash
+ssh hsiq@vault 'sudo systemctl start backup-vaultwarden.service restic-backups-vaultwarden.service'
+ssh hsiq@vault 'sudo restic-vaultwarden snapshots'
 ```
 
 ### Bootstrap a New Workstation (On-Machine ISO)
@@ -97,7 +123,7 @@ nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
    ```bash
    sudo nixos-bootstrap
    ```
-   This interactively prompts for hostname, target disk, swap size, and user password, then scaffolds `hosts/<name>/` (using `modules/workstation.nix` + hybrid BIOS/UEFI `disko.nix`), partitions the disk, generates `hardware-configuration.nix`, runs `nixos-install`, and copies the flake checkout to `/home/hsiq/nixos`.
+   This interactively prompts for hostname, target disk, swap size, optional LUKS2 encryption (`--encrypt`), and user password, then scaffolds `hosts/<name>/` (using `modules/workstation.nix` + hybrid BIOS/UEFI `disko.nix`), partitions the disk, generates `hardware-configuration.nix`, runs `nixos-install`, and copies the flake checkout to `/home/hsiq/nixos`.
 
 ### Test Workstation Bootstrap in a Local QEMU/KVM VM
 

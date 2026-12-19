@@ -46,7 +46,7 @@ in
 
   programs.gnupg.agent = {
     enable = true;
-    enableSSHSupport = true;
+    enableSSHSupport = false;
   };
   security.pam = {
     u2f = {

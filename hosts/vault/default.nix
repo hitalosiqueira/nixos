@@ -9,6 +9,7 @@ in
     ../../modules/common.nix
     ../../modules/remote-access.nix
     ../../modules/vaultwarden.nix
+    ../../modules/vault-backup.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -45,6 +46,12 @@ in
   environment.systemPackages = with pkgs; [
     rsync
   ];
+
+  # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix.
+  services.vaultBackup = {
+    enable = true;
+    repository = "rclone:gdrive:vaultwarden-restic";
+  };
 
   system.stateVersion = "26.05";
 }
