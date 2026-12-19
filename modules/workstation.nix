@@ -96,6 +96,13 @@ in
   # Enable CUPS to print documents.
   services.printing.enable = true;
 
+  # Enable LVFS firmware updates and compressed in-RAM swap.
+  services.fwupd.enable = true;
+  zramSwap = {
+    enable = true;
+    memoryPercent = 50;
+  };
+
   # Enable sound with pipewire.
   services.pulseaudio.enable = false;
   security.rtkit.enable = true;

@@ -10,6 +10,7 @@ in
     ../../modules/remote-access.nix
     ../../modules/vaultwarden.nix
     ../../modules/vault-backup.nix
+    ../../modules/vault-alerts.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -52,6 +53,9 @@ in
     enable = true;
     repository = "rclone:gdrive:vaultwarden-restic";
   };
+
+  # Push failure alerts for vaultwarden, caddy, and backup units via ntfy.sh.
+  services.vaultAlerts.enable = true;
 
   system.stateVersion = "26.05";
 }
