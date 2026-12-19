@@ -139,6 +139,7 @@
             statix
             deadnix
             shellcheck
+            gitleaks
             sops
             age
             ssh-to-age

@@ -10,8 +10,11 @@ if [ "${#staged_nix[@]}" -gt 0 ]; then
     nixfmt --check "${staged_nix[@]}"
   fi
   if command -v statix >/dev/null 2>&1; then
+    statix_cfg="$(mktemp)"
+    trap 'rm -f "$statix_cfg"' EXIT
+    printf 'disabled = ["repeated_keys"]\n' > "$statix_cfg"
     for f in "${staged_nix[@]}"; do
-      statix check -d repeated_keys "$f"
+      statix check --config "$statix_cfg" "$f"
     done
   fi
   if command -v deadnix >/dev/null 2>&1; then
@@ -32,4 +35,8 @@ if [ "${#staged_secrets[@]}" -gt 0 ]; then
       exit 1
     fi
   done
+fi
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner
 fi
