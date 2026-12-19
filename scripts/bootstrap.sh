@@ -226,7 +226,7 @@ if [[ -n "${REPO_PATH}" ]]; then
   [[ -d "${REPO_PATH}" ]] || die "Local repository path not found: ${REPO_PATH}"
   log "Copying local repository from ${REPO_PATH}"
   mkdir -p "${REPO_DIR}"
-  rsync -a --exclude='.vm-test' --exclude='result' --exclude='result-*' "${REPO_PATH}/" "${REPO_DIR}/"
+  rsync -a --exclude='.vm-test' --exclude='.direnv' --exclude='result' --exclude='result-*' "${REPO_PATH}/" "${REPO_DIR}/"
   chown -R root:root "${REPO_DIR}"
   if [[ ! -d "${REPO_DIR}/.git" ]]; then
     git -C "${REPO_DIR}" init -q

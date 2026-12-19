@@ -2,12 +2,67 @@
   config,
   inputs,
   lib,
+  pkgs,
   ...
 }:
 let
   identity = import ../lib/identity.nix;
   cfg = config.services.workstationBackup;
   homeDir = "/home/${cfg.user}";
+  useSops = cfg.passwordFile == null;
+  effectivePasswordFile =
+    if cfg.passwordFile != null then cfg.passwordFile else config.sops.secrets."restic/password".path;
+  effectiveRcloneConfigFile =
+    if cfg.rcloneConfigFile != null then
+      cfg.rcloneConfigFile
+    else if useSops then
+      config.sops.secrets."restic/rclone_conf".path
+    else
+      null;
+  effectiveUrlFile =
+    if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
+
+  freshnessCheckScript = pkgs.writeShellApplication {
+    name = "workstation-backup-check";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.jq
+    ];
+    text = ''
+      NTFY_URL="$(cat "${effectiveUrlFile}")"
+      RESTIC_BIN="/run/current-system/sw/bin/restic-workstation"
+
+      WARN=""
+      if [ -x "$RESTIC_BIN" ]; then
+        SNAP_TIME="$("$RESTIC_BIN" --no-lock --cache-dir /var/cache/workstation-backup-check snapshots --latest 1 --json 2>/dev/null | jq -r '.[0].time // empty' || true)"
+        if [ -n "$SNAP_TIME" ]; then
+          SNAP_EPOCH="$(date -d "$SNAP_TIME" +%s 2>/dev/null || echo 0)"
+          NOW_EPOCH="$(date +%s)"
+          AGE_HOURS=$(( (NOW_EPOCH - SNAP_EPOCH) / 3600 ))
+          if [ "$SNAP_EPOCH" -eq 0 ] || [ "$AGE_HOURS" -gt ${toString cfg.freshnessCheck.maxBackupAgeHours} ]; then
+            WARN="Latest workstation Restic snapshot is ''${AGE_HOURS}h old (last: ''${SNAP_TIME}, threshold: ${toString cfg.freshnessCheck.maxBackupAgeHours}h)."
+          fi
+        else
+          WARN="Failed to query latest workstation Restic snapshot (possible rclone/OAuth or network error)."
+        fi
+      else
+        WARN="Restic wrapper $RESTIC_BIN not found."
+      fi
+
+      if [ -n "$WARN" ]; then
+        curl -fsS \
+          --retry 3 \
+          --retry-delay 5 \
+          --retry-connrefused \
+          -H "Title: ${config.networking.hostName}: workstation backup stale" \
+          -H "Priority: high" \
+          -H "Tags: warning,rotating_light" \
+          --data-binary "$WARN" \
+          "$NTFY_URL"
+      fi
+    '';
+  };
 in
 {
   imports = [
@@ -40,6 +95,24 @@ in
       type = lib.types.str;
       default = "/home/${identity.username}/.config/sops/age/keys.txt";
       description = "Path to the age private key file used by sops-nix to decrypt secrets.";
+    };
+
+    passwordFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional override path to the Restic password file; defaults to the sops-nix secret.";
+    };
+
+    rcloneConfigFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional override path to the Rclone config file; defaults to the sops-nix secret when sops is used.";
+    };
+
+    urlFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional override path to the ntfy.sh URL file; defaults to the sops-nix secret.";
     };
 
     paths = lib.mkOption {
@@ -86,10 +159,36 @@ in
       default = true;
       description = "Send ntfy.sh push alerts when the workstation backup service fails.";
     };
+
+    smartd.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable smartd disk health monitoring with ntfy.sh alerts when alerts are enabled.";
+    };
+
+    freshnessCheck = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Periodically verify that the latest workstation Restic snapshot is recent, alerting via ntfy.sh only when stale or unreachable.";
+      };
+
+      calendar = lib.mkOption {
+        type = lib.types.str;
+        default = "Sun 10:00";
+        description = "Systemd OnCalendar schedule for the workstation backup freshness check.";
+      };
+
+      maxBackupAgeHours = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 72;
+        description = "Send an alert if the latest workstation Restic snapshot is older than this many hours.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
-    sops = {
+    sops = lib.mkIf useSops {
       defaultSopsFile = cfg.sopsFile;
       age = {
         keyFile = cfg.ageKeyFile;
@@ -113,8 +212,7 @@ in
         timerConfig
         ;
       initialize = true;
-      passwordFile = config.sops.secrets."restic/password".path;
-      rcloneConfigFile = config.sops.secrets."restic/rclone_conf".path;
+      passwordFile = effectivePasswordFile;
       runCheck = true;
       checkOpts = [
         "--read-data-subset=5%"
@@ -128,17 +226,59 @@ in
         "--one-file-system"
         "--exclude-caches"
       ];
+    }
+    // lib.optionalAttrs (effectiveRcloneConfigFile != null) {
+      rcloneConfigFile = effectiveRcloneConfigFile;
     };
 
     services.ntfyAlerts = lib.mkIf cfg.alerts.enable {
       enable = true;
-      urlFile = config.sops.secrets."alerts/ntfy_url".path;
-      services = [ "restic-backups-workstation" ];
+      urlFile = effectiveUrlFile;
+      smartd.enable = cfg.smartd.enable;
+      services = [
+        "restic-backups-workstation"
+      ]
+      ++ lib.optional cfg.freshnessCheck.enable "workstation-backup-check";
     };
 
-    systemd.services.restic-backups-workstation = {
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
+    systemd.services = {
+      restic-backups-workstation = {
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+      };
+    }
+    // lib.optionalAttrs (cfg.alerts.enable && cfg.freshnessCheck.enable) {
+      workstation-backup-check = {
+        description = "Check workstation Restic backup freshness and alert via ntfy.sh if stale";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        environment.XDG_CACHE_HOME = "/var/cache/workstation-backup-check";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe freshnessCheckScript;
+          CacheDirectory = "workstation-backup-check";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          RestrictNamespaces = true;
+          LockPersonality = true;
+        };
+      };
+    };
+
+    systemd.timers = lib.mkIf (cfg.alerts.enable && cfg.freshnessCheck.enable) {
+      workstation-backup-check = {
+        description = "Periodic workstation Restic backup freshness check timer";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = cfg.freshnessCheck.calendar;
+          Persistent = true;
+        };
+      };
     };
   };
 }

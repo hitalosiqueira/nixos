@@ -56,10 +56,6 @@
         undofile = true;
       };
 
-      extraConfigLua = ''
-        vim.opt.undodir = os.getenv("HOME") .. "/.vim/undodir"
-      '';
-
       extraPlugins = with pkgs.vimPlugins; [
         vim-gnupg
         vim-repeat

@@ -1,6 +1,7 @@
-{ pkgs }:
+{ pkgs, inputs }:
 pkgs.testers.runNixOSTest {
   name = "vault-integration";
+  node.specialArgs = { inherit inputs; };
 
   nodes.vault =
     { config, pkgs, ... }:
@@ -9,7 +10,7 @@ pkgs.testers.runNixOSTest {
         ../modules/common.nix
         ../modules/remote-access.nix
         ../modules/vaultwarden.nix
-        ../modules/ntfy-alerts.nix
+        ../modules/vault-alerts.nix
       ];
 
       networking.hostName = "vault";
@@ -19,10 +20,10 @@ pkgs.testers.runNixOSTest {
         22
       ];
 
-      services.ntfyAlerts = {
+      services.vaultAlerts = {
         enable = true;
+        smartd.enable = false;
         urlFile = "/run/test-ntfy-url";
-        services = [ "vaultwarden" ];
       };
 
       services.restic.backups.vaultwarden = {
@@ -99,7 +100,7 @@ pkgs.testers.runNixOSTest {
             n = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(n).decode("utf-8", "replace")
             with open("/run/ntfy-received.json", "w") as f:
-                json.dump({"path": self.path, "title": self.headers.get("Title"), "priority": self.headers.get("Priority"), "body_len": len(body)}, f)
+                json.dump({"path": self.path, "title": self.headers.get("Title"), "priority": self.headers.get("Priority"), "body": body}, f)
             self.send_response(200)
             self.end_headers()
     http.server.HTTPServer(("127.0.0.1", 18080), H).serve_forever()
@@ -132,5 +133,24 @@ pkgs.testers.runNixOSTest {
     vault.wait_for_unit("vaultwarden.service")
     vault.wait_for_open_port(8222)
     vault.succeed("curl -fsS http://127.0.0.1:8222/alive")
+
+    # 8. Sandboxed vault-heartbeat sends healthy (low) and degraded (high) ntfy alerts
+    vault.succeed("rm -f /run/ntfy-received.json")
+    vault.succeed("systemctl start vault-heartbeat.service")
+    vault.wait_for_file("/run/ntfy-received.json")
+    hb_ok = vault.succeed("cat /run/ntfy-received.json")
+    assert '"title": "vault: weekly heartbeat"' in hb_ok, hb_ok
+    assert '"priority": "low"' in hb_ok, hb_ok
+    assert "Latest backup:" in hb_ok, hb_ok
+
+    vault.succeed("systemctl stop vaultwarden.service")
+    vault.succeed("rm -f /run/ntfy-received.json")
+    vault.succeed("systemctl start vault-heartbeat.service")
+    vault.wait_for_file("/run/ntfy-received.json")
+    hb_warn = vault.succeed("cat /run/ntfy-received.json")
+    assert '"title": "vault: weekly heartbeat (ATTENTION)"' in hb_warn, hb_warn
+    assert '"priority": "high"' in hb_warn, hb_warn
+    assert "Service vaultwarden is inactive" in hb_warn, hb_warn
+    vault.succeed("systemctl start vaultwarden.service")
   '';
 }

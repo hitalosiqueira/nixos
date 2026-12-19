@@ -5,7 +5,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ## Hosts
 
 - **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
-- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, weekly SQLite backups, and Tailscale-only key-only SSH.
+- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite backups (before off-site Restic), and Tailscale-only key-only SSH.
 
 ## Features
 
@@ -20,8 +20,9 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
   - Off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
   - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and pending kernel reboots (`modules/vault-alerts.nix`).
-- **Workstation Backups (`hsiq`)**:
-  - Daily off-site encrypted Restic backups of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
+- **Workstation Backups & Health (`hsiq`)**:
+  - Daily off-site encrypted Restic backups of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
+  - `earlyoom` enabled alongside `zramSwap` to keep the desktop responsive under heavy memory pressure.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
@@ -36,27 +37,30 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ```text
 .
 ├── .envrc                          # Automatic direnv activation for the default NixOS dev shell
+├── .githooks/
+│   └── pre-commit                  # Local staged-file lint, formatting & SOPS encryption check (auto-enabled by devShell)
 ├── .github/workflows/
-│   ├── ci.yml                      # GitHub Actions CI (flake checks + host/package evaluation)
-│   └── flake-update.yml            # Weekly scheduled flake.lock update PR workflow
+│   ├── ci.yml                      # GitHub Actions CI (flake checks + host/package evaluation + vault VM test)
+│   └── flake-update.yml            # Weekly scheduled flake.lock update PR workflow (with vault VM test)
 ├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
 ├── flake.nix                       # Flake inputs, NixOS hosts, formatter, checks, and dev shells (`go`)
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
 │   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, sysctl hardening, base user/packages, Avahi, Tailscale
-│   ├── ntfy-alerts.nix             # Shared systemd OnFailure -> ntfy.sh alert module (`vault`, `hsiq`)
+│   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy.sh alert module (`vault`, `hsiq`)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
-│   ├── vault-alerts.nix            # Systemd OnFailure and smartd NVMe disk health push alerts via ntfy.sh + sops-nix
+│   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd profile
-│   └── workstation-backup.nix      # Opt-in sops-nix + Restic/Rclone workstation backups & ntfy.sh failure alerts
+│   ├── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd + earlyoom profile
+│   └── workstation-backup.nix      # Opt-in sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
 ├── scripts/
 │   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + optional LUKS2 + nixos-install)
 │   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end
 ├── tests/
-│   └── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl & ntfy alerts
+│   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl, heartbeat & Restic restore
+│   └── workstation-backup.nix      # NixOS VM integration test for workstation Restic backup/restore, exclusions & freshness alerts
 ├── hosts/
 │   ├── hsiq/
 │   │   ├── default.nix             # Workstation host config (imports modules/workstation.nix)
@@ -97,12 +101,15 @@ nh os switch
 update
 ```
 
-### Deploy `vault` Over SSH (Tailscale)
+### Deploy `vault` Over SSH (Tailscale, Rollback-Safe via `deploy-rs`)
 
 ```bash
-nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
+deploy ~/nixos#vault
 # or via Zsh alias:
 deploy-vault
+
+# Fallback using plain nixos-rebuild:
+nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 ```
 
 ### Format & Run Checks
@@ -110,8 +117,9 @@ deploy-vault
 ```bash
 nix fmt
 nix flake check
-# Run the full NixOS VM integration test for vault:
+# Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
+nix build --no-link ~/nixos#workstation-backup-test
 ```
 
 ### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
@@ -248,7 +256,7 @@ nix flake update
 
 ### Development Shells
 
-Enter the default NixOS repo dev shell (`nixfmt`, `statix`, `deadnix`, `shellcheck`, `sops`, `age`, `ssh-to-age` — also auto-loaded via `.envrc` + `direnv`):
+Enter the default NixOS repo dev shell (`nixfmt`, `statix`, `deadnix`, `shellcheck`, `sops`, `age`, `ssh-to-age`, `deploy-rs` — also auto-loaded via `.envrc` + `direnv`, which configures `.githooks` automatically):
 
 ```bash
 nix develop ~/nixos

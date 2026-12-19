@@ -6,6 +6,9 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -51,5 +54,7 @@ jobs:
       - name: Magic Nix Cache
         uses: DeterminateSystems/magic-nix-cache-action@v15
 
-      - name: Run Vault NixOS VM integration test
-        run: nix build --no-link .#vault-test
+      - name: Run NixOS VM integration tests (vault & workstation-backup)
+        run: |
+          nix build --no-link .#vault-test
+          nix build --no-link .#workstation-backup-test

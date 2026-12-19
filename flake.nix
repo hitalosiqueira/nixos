@@ -30,14 +30,20 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    deploy-rs = {
+      url = "github:serokell/deploy-rs";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
     {
+      self,
       nixpkgs,
       ...
     }@inputs:
     let
+      identity = import ./lib/identity.nix;
       system = "x86_64-linux";
       supportedSystems = [
         system
@@ -66,6 +72,17 @@
       };
 
       nixosConfigurations = nixpkgs.lib.mapAttrs (name: _: mkHost [ ./hosts/${name} ]) hostDirs;
+
+      deploy.nodes.vault = {
+        hostname = "vault";
+        sshUser = identity.username;
+        user = "root";
+        autoRollback = true;
+        magicRollback = true;
+        profiles.system = {
+          path = inputs.deploy-rs.lib.${system}.activate.nixos self.nixosConfigurations.vault;
+        };
+      };
 
       apps.${system}.test-vm = {
         type = "app";
@@ -98,7 +115,13 @@
             sops
             age
             ssh-to-age
+            deploy-rs
           ];
+          shellHook = ''
+            if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+              git config core.hooksPath .githooks
+            fi
+          '';
         };
 
         go = pkgs.mkShell {
@@ -155,10 +178,54 @@
               nativeBuildInputs = [ pkgs.shellcheck ];
             }
             ''
-              shellcheck ${./scripts/bootstrap.sh} ${./scripts/test-vm.sh}
+              shellcheck ${./scripts/bootstrap.sh} ${./scripts/test-vm.sh} ${./.githooks/pre-commit}
               touch $out
             '';
-      };
+
+        sops =
+          pkgs.runCommand "check-sops"
+            {
+              nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
+            }
+            ''
+              python3 - ${./secrets} <<'EOF'
+              import pathlib, sys, yaml
+
+              secrets_dir = pathlib.Path(sys.argv[1])
+              files = sorted(secrets_dir.glob("*.yaml"))
+              assert files, f"No secret YAML files found in {secrets_dir}"
+
+              def check_encrypted(obj, path):
+                  if isinstance(obj, dict):
+                      for k, v in obj.items():
+                          if str(k).endswith("_unencrypted"):
+                              continue
+                          check_encrypted(v, f"{path}.{k}")
+                  elif isinstance(obj, list):
+                      for i, v in enumerate(obj):
+                          check_encrypted(v, f"{path}[{i}]")
+                  else:
+                      if not (isinstance(obj, str) and obj.startswith("ENC[")):
+                          raise SystemExit(f"Unencrypted secret value at {path}")
+
+              for path in files:
+                  data = yaml.safe_load(path.read_text())
+                  if not isinstance(data, dict) or "sops" not in data:
+                      raise SystemExit(f"{path.name}: missing top-level 'sops' metadata")
+                  sops_meta = data["sops"]
+                  if not isinstance(sops_meta.get("age"), list) or not sops_meta["age"]:
+                      raise SystemExit(f"{path.name}: missing sops.age recipients")
+                  if not str(sops_meta.get("mac", "")).startswith("ENC["):
+                      raise SystemExit(f"{path.name}: missing encrypted sops.mac")
+                  for k, v in data.items():
+                      if k == "sops":
+                          continue
+                      check_encrypted(v, f"{path.name}:{k}")
+              EOF
+              touch $out
+            '';
+      }
+      // inputs.deploy-rs.lib.${system}.deployChecks self.deploy;
 
       packages = forAllSystems (
         sys:
@@ -172,7 +239,8 @@
         }
         // nixpkgs.lib.optionalAttrs (sys == system) {
           installer-iso = (mkHost [ ./hosts/installer ]).config.system.build.isoImage;
-          vault-test = import ./tests/vault.nix { inherit pkgs; };
+          vault-test = import ./tests/vault.nix { inherit pkgs inputs; };
+          workstation-backup-test = import ./tests/workstation-backup.nix { inherit pkgs inputs; };
         }
       );
     };

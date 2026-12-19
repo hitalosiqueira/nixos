@@ -3,7 +3,7 @@
     {
       event = [ "BufWritePre" ];
       callback = {
-        __raw = "function() vim.lsp.buf.format({ async = true }) end";
+        __raw = "function() vim.lsp.buf.format({ async = false, timeout_ms = 2000 }) end";
       };
     }
     {

@@ -101,6 +101,9 @@ in
   # Enable LVFS firmware updates.
   services.fwupd.enable = true;
 
+  # Proactively kill runaway processes before the desktop freezes under OOM pressure.
+  services.earlyoom.enable = lib.mkDefault true;
+
   # Enable sound with pipewire.
   services.pulseaudio.enable = false;
   security.rtkit.enable = true;

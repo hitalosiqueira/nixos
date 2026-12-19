@@ -50,7 +50,7 @@
 
       shellAliases = {
         update = "nh os switch ~/nixos";
-        deploy-vault = "nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault";
+        deploy-vault = "deploy ~/nixos#vault";
         ngo = "nix develop ~/nixos#go";
       };
 

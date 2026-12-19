@@ -29,6 +29,31 @@ let
         "$NTFY_URL"
     '';
   };
+
+  smartdNotifyScript = pkgs.writeShellApplication {
+    name = "ntfy-notify-smartd";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+    ];
+    text = ''
+      NTFY_URL="$(cat "${cfg.urlFile}")"
+      TITLE="${config.networking.hostName}: ''${SMARTD_SUBJECT:-SMART alert on ''${SMARTD_DEVICE:-disk}}"
+      BODY="$(head -c 3500 || true)"
+
+      curl -fsS \
+        --retry 3 \
+        --retry-delay 5 \
+        --retry-connrefused \
+        -H "Title: $TITLE" \
+        -H "Priority: urgent" \
+        -H "Tags: warning,cd" \
+        --data-binary "$BODY" \
+        "$NTFY_URL"
+    '';
+  };
+
+  monitoredServices = cfg.services ++ lib.optional cfg.smartd.enable "smartd";
 in
 {
   options.services.ntfyAlerts = {
@@ -44,9 +69,24 @@ in
       default = [ ];
       description = "Systemd service names (without .service) wired to notify-failure@ on failure.";
     };
+
+    smartd.enable = lib.mkEnableOption "smartd disk health monitoring with ntfy.sh push alerts";
   };
 
   config = lib.mkIf cfg.enable {
+    services.smartd = lib.mkIf cfg.smartd.enable {
+      enable = true;
+      autodetect = true;
+      notifications = {
+        wall.enable = false;
+        mail = {
+          enable = true;
+          recipient = "ntfy";
+          mailer = lib.getExe smartdNotifyScript;
+        };
+      };
+    };
+
     systemd.services = {
       "notify-failure@" = {
         description = "Send ntfy.sh alert when %i fails";
@@ -55,10 +95,20 @@ in
         serviceConfig = {
           Type = "oneshot";
           ExecStart = "${lib.getExe notifyScript} %i";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          RestrictNamespaces = true;
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
         };
       };
     }
-    // lib.genAttrs cfg.services (_: {
+    // lib.genAttrs monitoredServices (_: {
       unitConfig.OnFailure = "notify-failure@%n.service";
     });
   };

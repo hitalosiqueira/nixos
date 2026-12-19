@@ -7,29 +7,15 @@
 }:
 let
   cfg = config.services.vaultAlerts;
+  effectiveUrlFile =
+    if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
 
-  smartdNotifyScript = pkgs.writeShellApplication {
-    name = "vault-notify-smartd";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.curl
-    ];
-    text = ''
-      NTFY_URL="$(cat "${config.sops.secrets."alerts/ntfy_url".path}")"
-      TITLE="${config.networking.hostName}: ''${SMARTD_SUBJECT:-SMART alert on ''${SMARTD_DEVICE:-disk}}"
-      BODY="$(head -c 3500 || true)"
-
-      curl -fsS \
-        --retry 3 \
-        --retry-delay 5 \
-        --retry-connrefused \
-        -H "Title: $TITLE" \
-        -H "Priority: urgent" \
-        -H "Tags: warning,cd" \
-        --data-binary "$BODY" \
-        "$NTFY_URL"
-    '';
-  };
+  checkedServices = [
+    "vaultwarden"
+    "caddy"
+    "tailscaled"
+  ]
+  ++ lib.optional cfg.smartd.enable "smartd";
 
   heartbeatScript = pkgs.writeShellApplication {
     name = "vault-heartbeat";
@@ -40,7 +26,7 @@ let
       pkgs.systemd
     ];
     text = ''
-      NTFY_URL="$(cat "${config.sops.secrets."alerts/ntfy_url".path}")"
+      NTFY_URL="$(cat "${effectiveUrlFile}")"
       UPTIME="$(${pkgs.procps}/bin/uptime -p)"
       DISK="$(df -h / --output=used,size,pcent | tail -n 1 | tr -s ' ')"
       DISK_PCT="$(df --output=pcent / | tail -n 1 | tr -dc '0-9')"
@@ -48,7 +34,7 @@ let
       ATTN=0
       WARNINGS=""
       SERVICES=""
-      for svc in vaultwarden caddy smartd tailscaled; do
+      for svc in ${lib.concatStringsSep " " checkedServices}; do
         STATE="$(systemctl is-active "$svc" || true)"
         SERVICES="''${SERVICES}''${svc}: ''${STATE}"$'\n'
         if [ "$STATE" != "active" ]; then
@@ -64,7 +50,7 @@ let
 
       RESTIC_BIN="/run/current-system/sw/bin/restic-vaultwarden"
       if [ -x "$RESTIC_BIN" ]; then
-        SNAP_TIME="$("$RESTIC_BIN" snapshots --latest 1 --json 2>/dev/null | jq -r '.[0].time // empty' || true)"
+        SNAP_TIME="$("$RESTIC_BIN" --no-lock --cache-dir /var/cache/vault-heartbeat snapshots --latest 1 --json 2>/dev/null | jq -r '.[0].time // empty' || true)"
         if [ -n "$SNAP_TIME" ]; then
           SNAP_EPOCH="$(date -d "$SNAP_TIME" +%s 2>/dev/null || echo 0)"
           NOW_EPOCH="$(date +%s)"
@@ -119,7 +105,6 @@ let
     '';
   };
 
-  monitoredServices = cfg.services ++ lib.optional cfg.smartd.enable "smartd";
 in
 {
   imports = [
@@ -178,33 +163,27 @@ in
       default = ../secrets/vault.yaml;
       description = "Path to the sops-encrypted YAML file containing alerts/ntfy_url.";
     };
+
+    urlFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional override path to the ntfy.sh URL file; defaults to the sops-nix secret.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
-    sops = {
+    sops = lib.mkIf (cfg.urlFile == null) {
       defaultSopsFile = lib.mkDefault cfg.sopsFile;
       age.sshKeyPaths = lib.mkDefault [ "/etc/ssh/ssh_host_ed25519_key" ];
 
       secrets."alerts/ntfy_url".mode = "0400";
     };
 
-    services.smartd = lib.mkIf cfg.smartd.enable {
-      enable = true;
-      autodetect = true;
-      notifications = {
-        wall.enable = false;
-        mail = {
-          enable = true;
-          recipient = "ntfy";
-          mailer = lib.getExe smartdNotifyScript;
-        };
-      };
-    };
-
     services.ntfyAlerts = {
       enable = true;
-      urlFile = config.sops.secrets."alerts/ntfy_url".path;
-      services = monitoredServices ++ lib.optional cfg.heartbeat.enable "vault-heartbeat";
+      urlFile = effectiveUrlFile;
+      smartd.enable = cfg.smartd.enable;
+      services = cfg.services ++ lib.optional cfg.heartbeat.enable "vault-heartbeat";
     };
 
     systemd.services = lib.optionalAttrs cfg.heartbeat.enable {
@@ -212,9 +191,20 @@ in
         description = "Send weekly vault health heartbeat to ntfy.sh";
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
+        environment.XDG_CACHE_HOME = "/var/cache/vault-heartbeat";
         serviceConfig = {
           Type = "oneshot";
           ExecStart = lib.getExe heartbeatScript;
+          CacheDirectory = "vault-heartbeat";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          RestrictNamespaces = true;
+          LockPersonality = true;
         };
       };
     };

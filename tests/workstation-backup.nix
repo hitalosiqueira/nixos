@@ -1,0 +1,99 @@
+{ pkgs, inputs }:
+pkgs.testers.runNixOSTest {
+  name = "workstation-backup-integration";
+  node.specialArgs = { inherit inputs; };
+
+  nodes.hsiq =
+    { pkgs, ... }:
+    {
+      imports = [
+        ../modules/common.nix
+        ../modules/workstation-backup.nix
+      ];
+
+      networking.hostName = "hsiq";
+
+      services.workstationBackup = {
+        enable = true;
+        repository = "/var/lib/test-workstation-repo";
+        passwordFile = toString (pkgs.writeText "test-ws-restic-password" "test-ws-passphrase");
+        urlFile = "/run/test-ntfy-url";
+        smartd.enable = false;
+        paths = [
+          "/home/hsiq/.ssh"
+          "/home/hsiq/Documents"
+          "/home/hsiq/Projects"
+        ];
+      };
+
+      environment.systemPackages = [
+        pkgs.jq
+        pkgs.python3
+      ];
+    };
+
+  testScript = ''
+    hsiq.start()
+    hsiq.wait_for_unit("multi-user.target")
+
+    # 1. Seed tracked user files and an excluded .direnv cache directory
+    hsiq.succeed("""
+      set -euo pipefail
+      install -d -m 0700 -o hsiq -g users /home/hsiq/.ssh
+      install -d -m 0755 -o hsiq -g users /home/hsiq/Documents /home/hsiq/Projects/app/.direnv
+      echo "important-document" > /home/hsiq/Documents/notes.txt
+      echo "private-key-placeholder" > /home/hsiq/.ssh/id_test
+      echo "ephemeral-direnv-cache" > /home/hsiq/Projects/app/.direnv/cache.txt
+    """)
+
+    # 2. Run Restic workstation backup, verify snapshot, restore, and check exclusions
+    hsiq.succeed("systemctl start restic-backups-workstation.service")
+    snap_count = hsiq.succeed("restic-workstation snapshots --json | jq length").strip()
+    assert snap_count == "1", f"Expected 1 snapshot, got: {snap_count}"
+
+    hsiq.succeed("restic-workstation restore latest --target /tmp/ws-restore")
+    assert hsiq.succeed("cat /tmp/ws-restore/home/hsiq/Documents/notes.txt").strip() == "important-document"
+    assert hsiq.succeed("cat /tmp/ws-restore/home/hsiq/.ssh/id_test").strip() == "private-key-placeholder"
+    hsiq.fail("test -e /tmp/ws-restore/home/hsiq/Projects/app/.direnv/cache.txt")
+
+    # 3. Start mock ntfy HTTP server
+    hsiq.succeed("echo 'http://127.0.0.1:18080/ws-test' > /run/test-ntfy-url")
+    hsiq.succeed("""
+      systemd-run --unit=mock-ntfy ${pkgs.python3}/bin/python3 -c '
+    import http.server, json
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(n).decode("utf-8", "replace")
+            with open("/run/ntfy-received.json", "w") as f:
+                json.dump({"path": self.path, "title": self.headers.get("Title"), "priority": self.headers.get("Priority"), "body": body}, f)
+            self.send_response(200)
+            self.end_headers()
+    http.server.HTTPServer(("127.0.0.1", 18080), H).serve_forever()
+    '
+    """)
+    hsiq.wait_for_open_port(18080)
+
+    # 4. Sandboxed workstation-backup-check stays silent when backup is fresh
+    hsiq.succeed("rm -f /run/ntfy-received.json")
+    hsiq.succeed("systemctl start workstation-backup-check.service")
+    hsiq.fail("test -e /run/ntfy-received.json")
+
+    # 5. Sandboxed workstation-backup-check alerts when repository is unreachable
+    hsiq.succeed("mv /var/lib/test-workstation-repo /var/lib/test-workstation-repo.bak")
+    hsiq.succeed("systemctl start workstation-backup-check.service")
+    hsiq.wait_for_file("/run/ntfy-received.json")
+    stale = hsiq.succeed("cat /run/ntfy-received.json")
+    assert '"path": "/ws-test"' in stale, stale
+    assert '"title": "hsiq: workstation backup stale"' in stale, stale
+    assert '"priority": "high"' in stale, stale
+
+    # 6. Sandboxed notify-failure@ delivers workstation backup failure alert
+    hsiq.succeed("rm -f /run/ntfy-received.json")
+    hsiq.succeed("systemctl start notify-failure@restic-backups-workstation.service")
+    hsiq.wait_for_file("/run/ntfy-received.json")
+    failed = hsiq.succeed("cat /run/ntfy-received.json")
+    assert '"title": "hsiq: restic-backups-workstation failed"' in failed, failed
+    assert '"priority": "high"' in failed, failed
+  '';
+}

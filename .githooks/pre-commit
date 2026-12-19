@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mapfile -t staged_nix < <(git diff --cached --name-only --diff-filter=ACMR -- '*.nix' | grep -v 'hardware-configuration\.nix$' || true)
+mapfile -t staged_sh < <(git diff --cached --name-only --diff-filter=ACMR -- '*.sh' '.githooks/*' || true)
+mapfile -t staged_secrets < <(git diff --cached --name-only --diff-filter=ACMR -- 'secrets/*.yaml' || true)
+
+if [ "${#staged_nix[@]}" -gt 0 ]; then
+  if command -v nixfmt >/dev/null 2>&1; then
+    nixfmt --check "${staged_nix[@]}"
+  fi
+  if command -v statix >/dev/null 2>&1; then
+    for f in "${staged_nix[@]}"; do
+      statix check -d repeated_keys "$f"
+    done
+  fi
+  if command -v deadnix >/dev/null 2>&1; then
+    deadnix --fail "${staged_nix[@]}"
+  fi
+fi
+
+if [ "${#staged_sh[@]}" -gt 0 ]; then
+  if command -v shellcheck >/dev/null 2>&1; then
+    shellcheck "${staged_sh[@]}"
+  fi
+fi
+
+if [ "${#staged_secrets[@]}" -gt 0 ]; then
+  for f in "${staged_secrets[@]}"; do
+    if ! grep -q '^sops:' "$f" || ! grep -q 'mac: ENC\[' "$f"; then
+      echo "ERROR: $f is missing sops encryption metadata! Encrypt it with sops before committing." >&2
+      exit 1
+    fi
+  done
+fi

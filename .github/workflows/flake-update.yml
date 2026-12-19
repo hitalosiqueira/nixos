@@ -16,6 +16,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Enable KVM for Nix sandbox
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+          fi
+
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
 
@@ -25,7 +31,7 @@ jobs:
       - name: Update flake.lock
         run: nix flake update
 
-      - name: Verify updated flake (checks & host/package evaluations)
+      - name: Verify updated flake (checks, evaluations & VM tests)
         run: |
           nix flake check
           nix eval --raw .#nixosConfigurations.hsiq.config.system.build.toplevel.drvPath
@@ -36,6 +42,8 @@ jobs:
           echo ""
           nix eval --raw .#packages.x86_64-linux.nixvim.drvPath
           echo ""
+          nix build --no-link .#vault-test
+          nix build --no-link .#workstation-backup-test
 
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@v7
@@ -45,6 +53,6 @@ jobs:
           body: |
             Automated weekly `nix flake update`.
 
-            All `nix flake check` checks and NixOS host/package evaluations passed against the updated `flake.lock`.
+            All `nix flake check` checks, NixOS host/package evaluations, and VM integration tests (`vault-test`, `workstation-backup-test`) passed against the updated `flake.lock`.
           branch: flake-update
           delete-branch: true
