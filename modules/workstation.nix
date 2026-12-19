@@ -159,9 +159,6 @@ in
         pulse.enable = true;
       };
 
-      # Install firefox.
-      programs.firefox.enable = true;
-
       # Allow unfree packages
       nixpkgs.config.allowUnfree = true;
 

@@ -44,7 +44,7 @@
       initContent = ''
         [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
         if command -v tmux >/dev/null 2>&1; then
-          [ -z "$TMUX" ] && exec tmux new-session -A -s main
+          [[ -z "$TMUX" && -t 0 && -z "$INSIDE_EMACS" && "''${TERM_PROGRAM:-}" != "vscode" ]] && exec tmux new-session -A -s main
         fi
       '';
 

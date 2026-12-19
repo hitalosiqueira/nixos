@@ -7,6 +7,8 @@
       bashls.enable = true;
       jsonls.enable = true;
       lua_ls.enable = true;
+      marksman.enable = true;
+      yamlls.enable = true;
       nixd = {
         enable = true;
         settings = {

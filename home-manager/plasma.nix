@@ -79,7 +79,7 @@ in
 
     browser = lib.mkOption {
       type = lib.types.str;
-      default = "firefox";
+      default = "brave";
     };
 
     launcher = lib.mkOption {

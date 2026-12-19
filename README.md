@@ -30,8 +30,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - **Kitty** and **Tmux** styled with Catppuccin Mocha, vi copy mode, and seamless `vim-tmux-navigator` pane switching.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
-  - Preconfigured LSP servers: `gopls`, `bashls`, `jsonls`, `lua_ls`, and `nixd` (`nixfmt`).
-- **Applications & Tooling**: Firefox, Brave, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
+  - Preconfigured LSP servers: `gopls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
+- **Applications & Tooling**: Brave, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
 

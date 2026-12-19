@@ -8,6 +8,7 @@
     keyMode = "vi";
     clock24 = true;
     mouse = true;
+    historyLimit = 50000;
     terminal = "tmux-256color";
     plugins = with pkgs; [
       tmuxPlugins.yank
@@ -21,6 +22,8 @@
       }
     ];
     extraConfig = ''
+      set -as terminal-overrides ",xterm-kitty:RGB,xterm-256color:RGB"
+
       bind -r j resize-pane -D 5
       bind -r k resize-pane -U 5
       bind -r l resize-pane -R 5
