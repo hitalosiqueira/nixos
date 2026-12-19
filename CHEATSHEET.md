@@ -1,0 +1,84 @@
+# Quick-Reference Cheatsheet
+
+Concise day-to-day reference for the `hsiq` workstation and `vault` server configured in this repository. For full setup, provisioning, and disaster-recovery instructions, see [README.md](./README.md).
+
+## Daily Commands & Shell Aliases
+
+| Command | Action |
+| :--- | :--- |
+| `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
+| `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
+| `syshealth` | Read-only workstation health dashboard (kernel, Secure Boot, swap/zram, timers, services, Tailscale) |
+| `syshealth --full` | Extended health check including `fwupdmgr get-updates` and recent Restic snapshots (`sudo`) |
+| `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
+| `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
+| `y` | Launch Yazi TUI file manager (changes shell directory on exit) |
+| `z <dir>` | Jump to a frecent directory (`zoxide`) |
+| `Ctrl + R` / `Up` | Search local-only Atuin shell history (space-prefixed & secret commands are omitted) |
+| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS check, NixVim smoke test, and `deploy-rs` checks |
+
+## KDE Plasma 6 (`hsiq`)
+
+- **Auto-placed workspaces**: `kitty` (`tmux`) on **1**, `Brave` on **2**, `Kate` on **3** (on demand), `Spotify` on **10 (`0`)**.
+- **Modifier**: `Caps Lock` is remapped to `Ctrl`.
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Meta + Return` | Open terminal (`kitty`) |
+| `Meta + B` | Open browser (`brave`) |
+| `Meta + D` | Open launcher (`krunner` — apps, windows, calculator, shell) |
+| `Meta + Space` | Desktop Overview |
+| `Meta + Q` | Close window |
+| `Meta + H / J / K / L` | Focus window left / down / up / right |
+| `Meta + Shift + H / J / K / L` | Quick-tile window left / down / up / right |
+| `Meta + Shift + F` / `Meta + F` | Maximize / Fullscreen window |
+| `Meta + 1..0` | Switch to virtual desktop 1–10 |
+| `Meta + Shift + 1..0` | Move window to virtual desktop 1–10 |
+| `Meta + Ctrl + H / L` | Switch to previous / next desktop |
+| `Meta + Ctrl + Shift + H / L` | Move window to previous / next desktop |
+| `Meta + Esc` | Lock session immediately (also auto-locks on YubiKey unplug or 5m idle) |
+
+## Tmux & NixVim (`Leader = Space`)
+
+- Opening `kitty` auto-attaches to tmux session `main` (vi copy mode, 50k scrollback).
+- **LSPs enabled**: `gopls`, `nixd` (`nixfmt`), `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`.
+
+| Shortcut | Context | Action |
+| :--- | :--- | :--- |
+| `Ctrl + H / J / K / L` | Tmux + Neovim | Navigate seamlessly across Neovim splits & tmux panes |
+| `<prefix> h / j / k / l` | Tmux | Resize pane by 5 cells |
+| `<leader>sf` / `<leader>sw` | NixVim | Telescope find files / live grep |
+| `<leader>sb` / `<leader>so` | NixVim | Telescope open buffers / recent files |
+| `<leader>a` | NixVim | Grep word under cursor |
+| `<leader>sh` / `<leader>sc` | NixVim | Telescope help tags / commands |
+| `gd` / `gD` / `gi` / `gr` | NixVim | LSP definition / declaration / implementation / references |
+| `K` / `<leader>k` | NixVim | LSP hover / signature help |
+| `<leader>ca` / `<leader>rn` | NixVim | LSP code action / symbol rename |
+| `[d` / `]d` | NixVim | Previous / next diagnostic |
+| `<leader>tt` / `<leader>tf` | NixVim | Run nearest test / current test file |
+| `<leader>ts` / `<leader>tr` | NixVim | Run test suite / repeat last test |
+| `<leader>y` / `<leader>Y` | NixVim | Yank to system clipboard |
+| `<leader>p` (visual) | NixVim | Paste without overwriting yank register |
+
+## Security & Hardware Operations
+
+| Task | Command |
+| :--- | :--- |
+| List USB devices & IDs (USBGuard) | `usbguard list-devices` |
+| Temporarily allow a blocked USB device | `usbguard allow-device <id>` |
+| Check UEFI Secure Boot status | `sudo sbctl status` / `sudo sbctl verify` |
+| Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
+| Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
+| Mirror Android screen | `scrcpy` |
+
+## Backups, Testing & Portability
+
+| Task | Command |
+| :--- | :--- |
+| Trigger workstation backup now | `sudo systemctl start restic-backups-workstation.service` |
+| List workstation backup snapshots | `sudo restic-workstation snapshots` |
+| Restore workstation backup to `/tmp` | `sudo restic-workstation restore latest --target /tmp/hsiq-restore` |
+| List `vault` backup snapshots | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` |
+| Test installer & config in local QEMU VM | `nix run ~/nixos#test-vm` (clean up with `./scripts/test-vm.sh --clean`) |
+| Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#workstation-backup-test`) |
+| Run portable NixVim on any Linux/macOS | `nix run github:hitalosiqueira/nixos#nixvim` |

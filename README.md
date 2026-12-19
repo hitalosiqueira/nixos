@@ -2,6 +2,8 @@
 
 Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, and Plasma Manager.
 
+> For a concise single-page reference of daily commands, shortcuts, and security/backup ops, see [CHEATSHEET.md](./CHEATSHEET.md).
+
 ## Hosts
 
 - **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
@@ -30,7 +32,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - **Unified Catppuccin Mocha** across `kitty`, `tmux` (vi copy mode + `vim-tmux-navigator`), `bat`, `btop`, `fzf`, `yazi`, and `delta`.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
-  - Preconfigured LSP servers: `gopls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
+  - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
 - **Applications & Tooling**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
@@ -349,12 +351,13 @@ Enter the default NixOS repo dev shell (`nixfmt`, `statix`, `deadnix`, `shellche
 nix develop ~/nixos
 ```
 
-Enter the Go development shell (`go`, `gopls`, `delve`):
+Enter language development shells:
 
 ```bash
-nix develop ~/nixos#go
-# or via Zsh alias:
-ngo
+nix develop ~/nixos#go      # or Zsh alias: ngo   (go, gopls, delve)
+nix develop ~/nixos#python  # or Zsh alias: npy   (python3, uv, ruff, basedpyright)
+nix develop ~/nixos#node    # or Zsh alias: nnode (nodejs, pnpm, typescript, typescript-language-server)
+nix develop ~/nixos#rust    # or Zsh alias: nrust (rustc, cargo, clippy, rustfmt, rust-analyzer)
 ```
 
 ## Keybindings Reference
@@ -370,9 +373,11 @@ ngo
 | `Meta + Q` | Close window |
 | `Meta + H/J/K/L` | Focus window left / down / up / right |
 | `Meta + Shift + H/J/K/L` | Quick-tile window left / down / up / right |
-| `Meta + Shift + F` | Maximize window |
+| `Meta + Shift + F` / `Meta + F` | Maximize / Fullscreen window |
 | `Meta + 1..0` | Switch to desktop 1–10 |
 | `Meta + Shift + 1..0` | Move window to desktop 1–10 |
+| `Meta + Ctrl + H/L` | Switch to previous / next desktop |
+| `Meta + Ctrl + Shift + H/L` | Move window to previous / next desktop |
 | `Meta + Esc` | Lock session |
 
 ### NixVim (`Leader = Space`)

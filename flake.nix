@@ -164,6 +164,34 @@
             pkgs.delve
           ];
         };
+
+        python = pkgs.mkShell {
+          packages = with pkgs; [
+            python3
+            uv
+            ruff
+            basedpyright
+          ];
+        };
+
+        node = pkgs.mkShell {
+          packages = with pkgs; [
+            nodejs
+            pnpm
+            typescript
+            typescript-language-server
+          ];
+        };
+
+        rust = pkgs.mkShell {
+          packages = with pkgs; [
+            rustc
+            cargo
+            clippy
+            rustfmt
+            rust-analyzer
+          ];
+        };
       };
 
       formatter = forAllSystems (sys: nixpkgs.legacyPackages.${sys}.nixfmt-tree);

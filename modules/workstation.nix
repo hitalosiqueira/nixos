@@ -8,6 +8,118 @@
 let
   identity = import ../lib/identity.nix;
   cfg = config.workstation;
+
+  syshealth = pkgs.writeShellApplication {
+    name = "syshealth";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      procps
+      systemd
+      util-linux
+    ];
+    text = ''
+      FULL=0
+      for arg in "$@"; do
+        case "$arg" in
+          --full) FULL=1 ;;
+          -h|--help)
+            cat <<'EOF'
+      Usage: syshealth [--full]
+
+      Read-only workstation health summary (kernel, Secure Boot, swap/zram,
+      systemd units, backup timers, Tailscale, and disk usage).
+
+      Options:
+        --full    Also check fwupdmgr updates and recent Restic snapshots (uses sudo)
+      EOF
+            exit 0
+            ;;
+          *)
+            echo "Unknown option: $arg (use --help)" >&2
+            exit 1
+            ;;
+        esac
+      done
+
+      section() {
+        printf '\n=== %s ===\n' "$1"
+      }
+
+      section "Host & Kernel"
+      printf 'Host:    %s\n' "$(uname -n)"
+      BOOTED_KERNEL="$(readlink -f /run/booted-system/kernel 2>/dev/null || true)"
+      CURRENT_KERNEL="$(readlink -f /run/current-system/kernel 2>/dev/null || true)"
+      printf 'Booted:  %s\n' "$(uname -r)"
+      if [ -n "$BOOTED_KERNEL" ] && [ -n "$CURRENT_KERNEL" ] && [ "$BOOTED_KERNEL" != "$CURRENT_KERNEL" ]; then
+        printf 'Status:  WARNING - kernel updated; reboot required\n'
+      else
+        printf 'Status:  OK (up to date)\n'
+      fi
+
+      section "Secure Boot & TPM2"
+      BOOTCTL_OUT="$(bootctl status 2>/dev/null || true)"
+      if ! printf '%s\n' "$BOOTCTL_OUT" | grep -E 'Secure Boot:|TPM2 Support:|Measured UKI:|Measured OS:'; then
+        echo "bootctl status unavailable"
+      fi
+
+      section "Memory & Swap"
+      free -h
+      echo ""
+      swapon --show
+      if swapon --show=NAME --noheadings | grep -qv '^/dev/zram'; then
+        printf 'WARNING: Non-zram disk swap is active!\n'
+      fi
+      zramctl 2>/dev/null || true
+
+      section "Failed Systemd Units"
+      systemctl --failed --no-pager --no-legend || true
+      FAILED_COUNT="$(systemctl --failed --no-legend | wc -l)"
+      if [ "$FAILED_COUNT" -eq 0 ]; then
+        echo "OK (0 failed units)"
+      fi
+
+      section "Core Services"
+      for svc in tailscaled usbguard boltd earlyoom smartd pcscd fwupd systemd-resolved; do
+        printf '%-20s %s\n' "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
+      done
+
+      section "Timers (Backups & Maintenance)"
+      systemctl list-timers --all --no-pager | grep -E 'NEXT|restic|workstation-backup|nix-gc|podman-prune|fstrim' || true
+      for unit in restic-backups-workstation.service workstation-backup-check.service; do
+        if systemctl cat "$unit" >/dev/null 2>&1; then
+          RESULT="$(systemctl show "$unit" -p Result --value 2>/dev/null || true)"
+          printf '%-36s last result: %s\n' "$unit" "$RESULT"
+        fi
+      done
+
+      section "Disk Usage"
+      df -h / /boot 2>/dev/null || df -h /
+
+      section "Tailscale"
+      if command -v tailscale >/dev/null 2>&1; then
+        tailscale status 2>&1 || true
+      else
+        echo "tailscale not installed"
+      fi
+
+      if [ "$FULL" -eq 1 ]; then
+        section "Firmware Updates (fwupdmgr)"
+        if command -v fwupdmgr >/dev/null 2>&1; then
+          fwupdmgr get-updates 2>&1 || true
+        else
+          echo "fwupdmgr not installed"
+        fi
+
+        section "Recent Workstation Restic Snapshots (sudo)"
+        if [ -x /run/current-system/sw/bin/restic-workstation ]; then
+          /run/wrappers/bin/sudo /run/current-system/sw/bin/restic-workstation snapshots --latest 3 || true
+        else
+          echo "restic-workstation not configured on this host"
+        fi
+      fi
+    '';
+  };
 in
 {
   imports = [
@@ -210,6 +322,7 @@ in
         sops
         ssh-to-age
         sbctl
+        syshealth
       ];
 
       nixpkgs.overlays = [

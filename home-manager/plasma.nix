@@ -191,6 +191,12 @@ in
         "Window Quick Tile Top" = "Meta+Shift+K";
         "Window Quick Tile Down" = "Meta+Shift+J";
         "Window Maximize" = "Meta+Shift+F";
+        "Window Fullscreen" = "Meta+F";
+
+        "Switch One Desktop to the Left" = "Meta+Ctrl+H";
+        "Switch One Desktop to the Right" = "Meta+Ctrl+L";
+        "Window One Desktop to the Left" = "Meta+Ctrl+Shift+H";
+        "Window One Desktop to the Right" = "Meta+Ctrl+Shift+L";
 
         "Show Desktop" = "";
         "Move Window Left" = "";

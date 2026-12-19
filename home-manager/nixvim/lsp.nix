@@ -9,6 +9,15 @@
       lua_ls.enable = true;
       marksman.enable = true;
       yamlls.enable = true;
+      basedpyright.enable = true;
+      ruff.enable = true;
+      ts_ls.enable = true;
+      dockerls.enable = true;
+      rust_analyzer = {
+        enable = true;
+        installCargo = false;
+        installRustc = false;
+      };
       nixd = {
         enable = true;
         settings = {

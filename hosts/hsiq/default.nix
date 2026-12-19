@@ -9,8 +9,10 @@
   # UEFI bootloader (lanzaboote via workstation.secureBoot.enable).
   boot.loader.efi.canTouchEfiVariables = true;
 
-  # Disable unencrypted disk swap partition; rely on zramSwap + earlyoom.
+  # Disable unencrypted disk swap partition (including systemd-gpt-auto-generator);
+  # rely on zramSwap + earlyoom.
   swapDevices = lib.mkForce [ ];
+  boot.kernelParams = [ "systemd.gpt_auto=0" ];
 
   networking.hostName = "hsiq";
 

@@ -69,6 +69,11 @@ in
         autostart = "${pkgs.brave}/share/applications/brave-browser.desktop";
       }
       {
+        description = "Kate on workspace 3";
+        windowClass = "org.kde.kate";
+        workspace = 3;
+      }
+      {
         description = "Spotify on workspace 0";
         windowClass = "Spotify";
         workspace = 0;

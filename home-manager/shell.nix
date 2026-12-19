@@ -365,6 +365,9 @@ in
         update = "nh os switch ~/nixos";
         deploy-vault = "deploy ~/nixos#vault";
         ngo = "nix develop ~/nixos#go";
+        npy = "nix develop ~/nixos#python";
+        nnode = "nix develop ~/nixos#node";
+        nrust = "nix develop ~/nixos#rust";
       };
 
       history = {
