@@ -18,7 +18,17 @@
     laptop.enable = true;
     gpu = "amd";
     secureBoot.enable = true;
-    usbguard.enable = true;
+    usbguard = {
+      enable = true;
+      rules = ''
+        # Logitech Logi Bolt USB Receiver (MX keyboard & mouse)
+        allow id 046d:c548 name "USB Receiver" hash "W7/syhaIvf5FH29+W3wAIcjg6d4X2+RQU3lHE5qKlyE=" with-interface { 03:01:01 03:01:02 03:00:00 03:00:00 }
+        # Logitech HD Pro Webcam C920
+        allow id 046d:082d serial "C2E6BB2F" name "HD Pro Webcam C920" hash "/duk6IU1brElu3t2Hpxe2oDL6Hjn7owNKQVaR3b1C94="
+        # USB Gigabit Ethernet adapter
+        allow id 0bda:8153 serial "001000001" name "USB 10/100/1000 LAN" hash "qb5A7R6+svxH1alJ+c+XZg4dENXo7XXGejhaYFiRkRE="
+      '';
+    };
   };
 
   # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix.
