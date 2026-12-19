@@ -29,10 +29,10 @@ jobs:
       - name: Magic Nix Cache
         uses: DeterminateSystems/magic-nix-cache-action@v15
 
-      - name: Run flake checks (formatting, statix, deadnix, shellcheck, sops, nixvim-smoke)
+      - name: Run flake checks (formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke)
         run: nix flake check
 
-      - name: Evaluate NixOS hosts and packages
+      - name: Evaluate NixOS hosts, packages, devShells, and apps
         run: |
           for host in $(nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]'); do
             nix eval --raw ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath"
@@ -42,6 +42,14 @@ jobs:
           echo ""
           nix eval --raw .#packages.x86_64-linux.nixvim.drvPath
           echo ""
+          for shell in $(nix eval --json .#devShells.x86_64-linux --apply builtins.attrNames | jq -r '.[]'); do
+            nix eval --raw ".#devShells.x86_64-linux.${shell}.drvPath"
+            echo ""
+          done
+          for app in $(nix eval --json .#apps.x86_64-linux --apply builtins.attrNames | jq -r '.[]'); do
+            nix eval --raw ".#apps.x86_64-linux.${app}.program"
+            echo ""
+          done
 
   vault-test:
     runs-on: ubuntu-latest

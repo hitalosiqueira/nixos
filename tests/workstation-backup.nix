@@ -46,7 +46,12 @@ pkgs.testers.runNixOSTest {
       echo "ephemeral-direnv-cache" > /home/hsiq/Projects/app/.direnv/cache.txt
     """)
 
-    # 2. Run Restic workstation backup, verify snapshot, restore, and check exclusions
+    # 2. Run Restic workstation backup under strict sandboxing, verify snapshot, restore, and check exclusions
+    restic_unit = hsiq.succeed("systemctl show restic-backups-workstation.service -p ProtectSystem -p ProtectHome -p NoNewPrivileges -p MemoryDenyWriteExecute")
+    assert "ProtectSystem=strict" in restic_unit, restic_unit
+    assert "ProtectHome=read-only" in restic_unit, restic_unit
+    assert "NoNewPrivileges=yes" in restic_unit, restic_unit
+    assert "MemoryDenyWriteExecute=yes" in restic_unit, restic_unit
     hsiq.succeed("systemctl start restic-backups-workstation.service")
     snap_count = hsiq.succeed("restic-workstation snapshots --json | jq length").strip()
     assert snap_count == "1", f"Expected 1 snapshot, got: {snap_count}"

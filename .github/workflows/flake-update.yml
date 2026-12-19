@@ -42,6 +42,14 @@ jobs:
           echo ""
           nix eval --raw .#packages.x86_64-linux.nixvim.drvPath
           echo ""
+          for shell in $(nix eval --json .#devShells.x86_64-linux --apply builtins.attrNames | jq -r '.[]'); do
+            nix eval --raw ".#devShells.x86_64-linux.${shell}.drvPath"
+            echo ""
+          done
+          for app in $(nix eval --json .#apps.x86_64-linux --apply builtins.attrNames | jq -r '.[]'); do
+            nix eval --raw ".#apps.x86_64-linux.${app}.program"
+            echo ""
+          done
           nix build --no-link .#vault-test
           nix build --no-link .#workstation-backup-test
 

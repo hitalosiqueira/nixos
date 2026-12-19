@@ -70,6 +70,20 @@ in
         description = "Automatically generate /var/lib/sbctl keys and prepare systemd-boot auto-enrollment (with Microsoft keys) on first boot. Disable after enrollment for strict allowUnsigned = false.";
       };
     };
+
+    usbguard = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Enable USBGuard to block newly inserted unknown USB devices while allowing boot-time devices.";
+      };
+
+      rules = lib.mkOption {
+        type = lib.types.lines;
+        default = "";
+        description = "Additional USBGuard rules appended to the default YubiKey and USB hub allow rules.";
+      };
+    };
   };
 
   config = lib.mkMerge [
@@ -164,6 +178,13 @@ in
       # Enable LVFS firmware updates.
       services.fwupd.enable = true;
 
+      # Authorize Thunderbolt devices via boltd (integrates with KDE Plasma System Settings).
+      services.hardware.bolt.enable = lib.mkDefault true;
+
+      # Block kexec kernel replacement, unencrypted hibernation, and Magic SysRq keyboard triggers.
+      security.protectKernelImage = lib.mkDefault true;
+      boot.kernel.sysctl."kernel.sysrq" = lib.mkDefault 0;
+
       # Proactively kill runaway processes before the desktop freezes under OOM pressure.
       services.earlyoom.enable = lib.mkDefault true;
 
@@ -194,6 +215,21 @@ in
       nixpkgs.overlays = [
         inputs.antigravity-nix.overlays.default
       ];
+
+      # Managed Brave policies (Brave reads /etc/brave/policies/managed, not /etc/chromium).
+      environment.etc."brave/policies/managed/default.json".text = builtins.toJSON {
+        BraveRewardsDisabled = true;
+        BraveWalletDisabled = true;
+        BraveVPNDisabled = 1;
+        BraveAIChatEnabled = false;
+        BraveNewsDisabled = true;
+        BraveStatsPingEnabled = false;
+        BraveP3AEnabled = false;
+        MetricsReportingEnabled = false;
+        PasswordManagerEnabled = false;
+        AutofillCreditCardEnabled = false;
+        DefaultBrowserSettingEnabled = false;
+      };
     }
 
     (lib.mkIf cfg.yubikey.enable {
@@ -274,6 +310,28 @@ in
         tctiEnvironment.enable = true;
       };
       users.users.${identity.username}.extraGroups = [ "tss" ];
+    })
+
+    (lib.mkIf cfg.usbguard.enable {
+      services.usbguard = {
+        enable = true;
+        dbus.enable = true;
+        presentControllerPolicy = "allow";
+        presentDevicePolicy = "allow";
+        implicitPolicyTarget = "block";
+        IPCAllowedUsers = [
+          "root"
+          identity.username
+        ];
+        rules = lib.concatStringsSep "\n" (
+          lib.filter (s: s != "") [
+            # Allow USB hubs (devices behind the hub are still evaluated individually).
+            "allow with-interface equals { 09:00:* }"
+            (lib.optionalString cfg.yubikey.enable "allow id 1050:0407")
+            cfg.usbguard.rules
+          ]
+        );
+      };
     })
 
     (lib.mkIf (cfg.gpu == "intel") {

@@ -6,6 +6,17 @@
 }:
 let
   cfg = config.services.vaultBackup;
+  useSops = cfg.passwordFile == null;
+  effectivePasswordFile =
+    if cfg.passwordFile != null then cfg.passwordFile else config.sops.secrets."restic/password".path;
+  effectiveRcloneConfigFile =
+    if cfg.rcloneConfigFile != null then
+      cfg.rcloneConfigFile
+    else if useSops then
+      config.sops.secrets."restic/rclone_conf".path
+    else
+      null;
+  isLocalRepo = lib.hasPrefix "/" cfg.repository;
 in
 {
   imports = [
@@ -27,6 +38,18 @@ in
       description = "Path to the sops-encrypted YAML file containing restic/password and restic/rclone_conf.";
     };
 
+    passwordFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional override path to the Restic password file; defaults to the sops-nix secret.";
+    };
+
+    rcloneConfigFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional override path to the Rclone config file; defaults to the sops-nix secret when sops is used.";
+    };
+
     timerConfig = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = {
@@ -38,7 +61,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    sops = {
+    sops = lib.mkIf useSops {
       defaultSopsFile = cfg.sopsFile;
       age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
 
@@ -48,12 +71,13 @@ in
       };
     };
 
+    systemd.tmpfiles.rules = lib.optional isLocalRepo "d ${cfg.repository} 0700 root root -";
+
     services.restic.backups.vaultwarden = {
       inherit (cfg) repository timerConfig;
       initialize = true;
       paths = [ config.services.vaultwarden.backupDir ];
-      passwordFile = config.sops.secrets."restic/password".path;
-      rcloneConfigFile = config.sops.secrets."restic/rclone_conf".path;
+      passwordFile = effectivePasswordFile;
       runCheck = true;
       checkOpts = [
         "--read-data-subset=10%"
@@ -63,6 +87,9 @@ in
         "--keep-weekly 4"
         "--keep-monthly 6"
       ];
+    }
+    // lib.optionalAttrs (effectiveRcloneConfigFile != null) {
+      rcloneConfigFile = effectiveRcloneConfigFile;
     };
 
     systemd.services.restic-backups-vaultwarden = {
@@ -72,6 +99,26 @@ in
       ];
       wants = [ "network-online.target" ];
       requires = [ "backup-vaultwarden.service" ];
+      serviceConfig = {
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        ProtectKernelLogs = true;
+        RestrictNamespaces = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        LockPersonality = true;
+        MemoryDenyWriteExecute = true;
+        SystemCallArchitectures = "native";
+        ReadWritePaths = lib.optional isLocalRepo cfg.repository;
+      };
     };
   };
 }

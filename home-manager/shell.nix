@@ -12,6 +12,7 @@
     fzf = {
       enable = true;
       enableZshIntegration = true;
+      historyWidget.command = "";
     };
 
     zoxide = {
@@ -27,6 +28,23 @@
     };
 
     bat.enable = true;
+
+    atuin = {
+      enable = true;
+      enableZshIntegration = true;
+      settings = {
+        auto_sync = false;
+        update_check = false;
+        filter_mode_shell_up_key_binding = "session";
+        style = "compact";
+      };
+    };
+
+    yazi = {
+      enable = true;
+      enableZshIntegration = true;
+      shellWrapperName = "y";
+    };
 
     zsh = {
       enable = true;

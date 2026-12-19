@@ -23,6 +23,7 @@ let
     if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
   lanzabooteEnabled = lib.attrByPath [ "boot" "lanzaboote" "enable" ] false config;
   lanzabootePkiBundle = lib.attrByPath [ "boot" "lanzaboote" "pkiBundle" ] null config;
+  isLocalRepo = lib.hasPrefix "/" cfg.repository;
 
   freshnessCheckScript = pkgs.writeShellApplication {
     name = "workstation-backup-check";
@@ -264,10 +265,32 @@ in
       ++ lib.optional cfg.freshnessCheck.enable "workstation-backup-check";
     };
 
+    systemd.tmpfiles.rules = lib.optional isLocalRepo "d ${cfg.repository} 0700 root root -";
+
     systemd.services = {
       restic-backups-workstation = {
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
+        serviceConfig = {
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = "read-only";
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          SystemCallArchitectures = "native";
+          ReadWritePaths = lib.optional isLocalRepo cfg.repository;
+        };
       };
     }
     // lib.optionalAttrs (cfg.alerts.enable && cfg.freshnessCheck.enable) {

@@ -155,6 +155,14 @@ in
 
       session.sessionRestore.restoreOpenApplicationsOnLogin = "startWithEmptySession";
 
+      kscreenlocker = {
+        autoLock = true;
+        lockOnResume = true;
+        timeout = 5;
+        passwordRequired = true;
+        passwordRequiredDelay = 0;
+      };
+
       workspace = {
         lookAndFeel = "org.kde.breezedark.desktop";
       };

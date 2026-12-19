@@ -139,6 +139,7 @@
             statix
             deadnix
             shellcheck
+            actionlint
             gitleaks
             sops
             age
@@ -208,6 +209,16 @@
             ''
               find ${./scripts} -type f -name '*.sh' -exec shellcheck {} +
               shellcheck ${./.githooks/pre-commit}
+              touch $out
+            '';
+
+        actionlint =
+          pkgs.runCommand "check-actionlint"
+            {
+              nativeBuildInputs = [ pkgs.actionlint ];
+            }
+            ''
+              actionlint ${./.github/workflows}/*.yml
               touch $out
             '';
 

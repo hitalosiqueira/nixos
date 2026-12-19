@@ -9,6 +9,7 @@ in
 {
   imports = [
     inputs.self.homeModules.nixvim
+    ./brave.nix
     ./kitty.nix
     ./shell.nix
     ./git.nix
@@ -26,7 +27,6 @@ in
     spotify
     librepods
     yubioath-flutter
-    brave
     nixfmt
     ripgrep
     fd

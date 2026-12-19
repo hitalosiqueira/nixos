@@ -10,6 +10,7 @@ pkgs.testers.runNixOSTest {
         ../modules/common.nix
         ../modules/remote-access.nix
         ../modules/vaultwarden.nix
+        ../modules/vault-backup.nix
         ../modules/vault-alerts.nix
       ];
 
@@ -26,13 +27,10 @@ pkgs.testers.runNixOSTest {
         urlFile = "/run/test-ntfy-url";
       };
 
-      services.restic.backups.vaultwarden = {
+      services.vaultBackup = {
+        enable = true;
         repository = "/var/lib/test-restic-repo";
-        initialize = true;
-        paths = [ config.services.vaultwarden.backupDir ];
         passwordFile = toString (pkgs.writeText "test-restic-password" "test-passphrase-for-vm");
-        runCheck = true;
-        checkOpts = [ "--read-data-subset=10%" ];
       };
 
       environment.systemPackages = [
@@ -126,7 +124,12 @@ pkgs.testers.runNixOSTest {
     assert '"title": "vault: vaultwarden failed"' in received, received
     assert '"priority": "high"' in received, received
 
-    # 7. End-to-end Restic backup -> wipe -> restore disaster-recovery drill
+    # 7. End-to-end Restic backup -> wipe -> restore disaster-recovery drill under strict sandboxing
+    restic_unit = vault.succeed("systemctl show restic-backups-vaultwarden.service -p ProtectSystem -p ProtectHome -p NoNewPrivileges -p MemoryDenyWriteExecute")
+    assert "ProtectSystem=strict" in restic_unit, restic_unit
+    assert "ProtectHome=yes" in restic_unit, restic_unit
+    assert "NoNewPrivileges=yes" in restic_unit, restic_unit
+    assert "MemoryDenyWriteExecute=yes" in restic_unit, restic_unit
     vault.succeed("systemctl start restic-backups-vaultwarden.service")
     snap_count = vault.succeed("restic-vaultwarden snapshots --json | jq length").strip()
     assert snap_count == "1", f"Expected 1 Restic snapshot, got: {snap_count}"

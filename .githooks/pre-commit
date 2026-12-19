@@ -3,6 +3,7 @@ set -euo pipefail
 
 mapfile -t staged_nix < <(git diff --cached --name-only --diff-filter=ACMR -- '*.nix' | grep -v 'hardware-configuration\.nix$' || true)
 mapfile -t staged_sh < <(git diff --cached --name-only --diff-filter=ACMR -- '*.sh' '.githooks/*' || true)
+mapfile -t staged_workflows < <(git diff --cached --name-only --diff-filter=ACMR -- '.github/workflows/*.yml' '.github/workflows/*.yaml' || true)
 mapfile -t staged_secrets < <(git diff --cached --name-only --diff-filter=ACMR -- 'secrets/*.yaml' || true)
 
 if [ "${#staged_nix[@]}" -gt 0 ]; then
@@ -25,6 +26,12 @@ fi
 if [ "${#staged_sh[@]}" -gt 0 ]; then
   if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "${staged_sh[@]}"
+  fi
+fi
+
+if [ "${#staged_workflows[@]}" -gt 0 ]; then
+  if command -v actionlint >/dev/null 2>&1; then
+    actionlint "${staged_workflows[@]}"
   fi
 fi
 
