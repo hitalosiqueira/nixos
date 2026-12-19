@@ -33,7 +33,9 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 ```text
 .
-├── .github/workflows/ci.yml        # GitHub Actions CI (flake checks + host/package evaluation)
+├── .github/workflows/
+│   ├── ci.yml                      # GitHub Actions CI (flake checks + host/package evaluation)
+│   └── flake-update.yml            # Weekly scheduled flake.lock update PR workflow
 ├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
 ├── flake.nix                       # Flake inputs, NixOS hosts, formatter, checks, and dev shells (`go`)
 ├── lib/
