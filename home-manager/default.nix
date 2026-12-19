@@ -49,5 +49,26 @@ in
     enable = true;
     terminal = "kitty";
     browser = "brave";
+    workspaceRules = [
+      {
+        description = "kitty on workspace 1";
+        windowClass = "kitty";
+        workspace = 1;
+        autostart = "${pkgs.kitty}/share/applications/kitty.desktop";
+      }
+      {
+        description = "Brave on workspace 2";
+        windowClass = "brave-browser";
+        workspace = 2;
+        autostart = "${pkgs.brave}/share/applications/brave-browser.desktop";
+      }
+      {
+        description = "Spotify on workspace 0";
+        windowClass = "Spotify";
+        workspace = 0;
+        apply = "force";
+        autostart = "${pkgs.spotify}/share/applications/spotify.desktop";
+      }
+    ];
   };
 }

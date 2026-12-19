@@ -63,6 +63,12 @@ let
   taskManagerUnbinds = lib.listToAttrs (
     map (i: lib.nameValuePair "activate task manager entry ${toString i}" "") (lib.range 1 10)
   );
+
+  workspaceToDesktopIndex = ws: if ws == 0 then 10 else ws;
+
+  autostartEntries = lib.filter (entry: entry != null) (
+    map (rule: rule.autostart) cfg.workspaceRules
+  );
 in
 {
   imports = [
@@ -92,12 +98,62 @@ in
       default = 10;
     };
 
+    workspaceRules = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            description = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "Human-readable description for the KWin window rule.";
+            };
+            windowClass = lib.mkOption {
+              type = lib.types.str;
+              description = "Window class (WM_CLASS / Wayland app_id) to match.";
+            };
+            workspace = lib.mkOption {
+              type = lib.types.ints.between 0 9;
+              description = "Target workspace number (1-9, or 0 for Desktop 10 / Meta+0).";
+            };
+            apply = lib.mkOption {
+              type = lib.types.enum [
+                "initially"
+                "force"
+                "remember"
+                "do-not-affect"
+              ];
+              default = "initially";
+              description = "How KWin applies the virtual desktop rule.";
+            };
+            autostart = lib.mkOption {
+              type = lib.types.nullOr lib.types.path;
+              default = null;
+              description = "Optional path to a .desktop file to launch at login via xdg.autostart.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = "KWin window rules assigning applications to virtual desktops.";
+    };
+
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = map (rule: {
+      assertion = workspaceToDesktopIndex rule.workspace <= cfg.workspaces;
+      message = "plasma.workspaceRules: workspace ${toString rule.workspace} (Desktop ${toString (workspaceToDesktopIndex rule.workspace)}) exceeds plasma.workspaces (${toString cfg.workspaces}).";
+    }) cfg.workspaceRules;
+
+    xdg.autostart = lib.mkIf (autostartEntries != [ ]) {
+      enable = true;
+      entries = autostartEntries;
+    };
 
     programs.plasma = {
       enable = true;
+
+      session.sessionRestore.restoreOpenApplicationsOnLogin = "startWithEmptySession";
 
       workspace = {
         lookAndFeel = "org.kde.breezedark.desktop";
@@ -189,16 +245,38 @@ in
         };
       };
 
+      kwin.virtualDesktops = {
+        names = map (k: k.key) desktopKeys;
+        rows = 1;
+      };
+
+      window-rules = map (rule: {
+        description =
+          if rule.description != null then
+            rule.description
+          else
+            "${rule.windowClass} on workspace ${toString rule.workspace}";
+        match = {
+          window-class = {
+            value = rule.windowClass;
+            type = "exact";
+            match-whole = false;
+          };
+          window-types = [ "normal" ];
+        };
+        apply = {
+          desktops = {
+            value = "Desktop_${toString (workspaceToDesktopIndex rule.workspace)}";
+            inherit (rule) apply;
+          };
+        };
+      }) cfg.workspaceRules;
+
       configFile.kwinrc = {
         Windows = {
           BorderlessMaximizedWindows = false;
           Placement = "Maximizing";
         };
-
-        Desktops = {
-          Number = cfg.workspaces;
-        };
-
       };
     };
   };
