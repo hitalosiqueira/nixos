@@ -84,25 +84,48 @@
         };
       };
 
-      apps.${system}.test-vm = {
-        type = "app";
-        meta.description = "Test NixOS workstation bootstrap inside a local QEMU/KVM VM";
-        program = "${
-          pkgs.writeShellApplication {
-            name = "test-vm";
-            runtimeInputs = with pkgs; [
-              qemu_kvm
-              openssh
-              rsync
-              gnutar
-              coreutils
-              git
-            ];
-            text = ''
-              exec bash ${./scripts/test-vm.sh} "$@"
-            '';
-          }
-        }/bin/test-vm";
+      apps.${system} = {
+        bootstrap-remote = {
+          type = "app";
+          meta.description = "Provision a remote NixOS workstation over SSH via nixos-anywhere + disko";
+          program = "${
+            pkgs.writeShellApplication {
+              name = "bootstrap-remote";
+              runtimeInputs = with pkgs; [
+                git
+                openssh
+                coreutils
+              ];
+              text = ''
+                export BOOTSTRAP_LIB="${./scripts/lib/scaffold.sh}"
+                exec bash ${./scripts/bootstrap-remote.sh} "$@"
+              '';
+            }
+          }/bin/bootstrap-remote";
+        };
+
+        test-vm = {
+          type = "app";
+          meta.description = "Test NixOS workstation bootstrap inside a local QEMU/KVM VM";
+          program = "${
+            pkgs.writeShellApplication {
+              name = "test-vm";
+              runtimeInputs = with pkgs; [
+                qemu_kvm
+                openssh
+                rsync
+                gnutar
+                coreutils
+                git
+              ];
+              text = ''
+                export OVMF_CODE_FD="${pkgs.OVMF.fd}/FV/OVMF_CODE.fd"
+                export OVMF_VARS_FD="${pkgs.OVMF.fd}/FV/OVMF_VARS.fd"
+                exec bash ${./scripts/test-vm.sh} "$@"
+              '';
+            }
+          }/bin/test-vm";
+        };
       };
 
       devShells.${system} = {
@@ -178,7 +201,12 @@
               nativeBuildInputs = [ pkgs.shellcheck ];
             }
             ''
-              shellcheck ${./scripts/bootstrap.sh} ${./scripts/test-vm.sh} ${./.githooks/pre-commit}
+              shellcheck \
+                ${./scripts/lib/scaffold.sh} \
+                ${./scripts/bootstrap.sh} \
+                ${./scripts/bootstrap-remote.sh} \
+                ${./scripts/test-vm.sh} \
+                ${./.githooks/pre-commit}
               touch $out
             '';
 

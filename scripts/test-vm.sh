@@ -16,7 +16,15 @@ VM_DIR="${REPO_ROOT}/.vm-test"
 
 HOST="vm-workstation"
 DISK_SIZE="30G"
+FS="ext4"
+BOOTLOADER="grub"
 SWAP_SIZE="2G"
+ENCRYPT=0
+LUKS_PASSWORD="nixos"
+LAPTOP=0
+GPU="none"
+NO_YUBIKEY=0
+GIT_COMMIT=0
 MEMORY="4096"
 CPUS="4"
 SSH_PORT="2222"
@@ -37,20 +45,29 @@ Usage: test-vm.sh [OPTIONS]
 Test the NixOS workstation bootstrap script end-to-end inside a local QEMU/KVM VM.
 
 Options:
-  --host <name>           Hostname for the test VM (default: vm-workstation)
-  --disk-size <size>      Virtual qcow2 disk size (default: 30G)
-  --swap-size <size>      Swap partition size passed to bootstrap.sh (default: 2G)
-  --memory <MB>           VM RAM in MiB (default: 4096)
-  --cpus <N>              VM vCPU count (default: 4)
-  --ssh-port <port>       Localhost port forwarded to VM SSH (default: 2222)
-  --user-password <pass>  Login password for hsiq in the VM (default: nixos)
-  --iso <path>            Reuse an existing installer ISO instead of building .#installer-iso
-  --headless              Boot the installed VM on serial console instead of a GUI window
-  --interactive           Boot installer ISO and drop into SSH to run bootstrap.sh manually
-  --install-only          Run automated installation, shut down installer VM, and exit
-  --boot-only             Skip installation and boot existing .vm-test/<host>.qcow2
-  --clean                 Remove .vm-test/ disk images and logs, then exit
-  -h, --help              Show this help message
+  --host <name>                  Hostname for the test VM (default: vm-workstation)
+  --disk-size <size>             Virtual qcow2 disk size (default: 30G)
+  --fs <ext4|btrfs>              Root filesystem passed to bootstrap.sh (default: ext4)
+  --bootloader <grub|systemd-boot>
+                                 Bootloader passed to bootstrap.sh (default: grub; systemd-boot uses OVMF UEFI)
+  --swap-size <size|none>        Swap partition size passed to bootstrap.sh (default: 2G)
+  --encrypt                      Enable LUKS2 full-disk encryption in bootstrap.sh
+  --luks-password <pass>         LUKS2 passphrase when --encrypt is set (default: nixos)
+  --laptop                       Pass --laptop profile to bootstrap.sh
+  --gpu <profile>                Pass --gpu profile to bootstrap.sh (default: none)
+  --no-yubikey                   Pass --no-yubikey to bootstrap.sh
+  --git-commit                   Pass --git-commit to bootstrap.sh
+  --memory <MB>                  VM RAM in MiB (default: 4096)
+  --cpus <N>                     VM vCPU count (default: 4)
+  --ssh-port <port>              Localhost port forwarded to VM SSH (default: 2222)
+  --user-password <pass>         Login password for hsiq in the VM (default: nixos)
+  --iso <path>                   Reuse an existing installer ISO instead of building .#installer-iso
+  --headless                     Boot the installed VM on serial console instead of a GUI window
+  --interactive                  Boot installer ISO and drop into SSH to run bootstrap.sh manually
+  --install-only                 Run automated installation, shut down installer VM, and exit
+  --boot-only                    Skip installation and boot existing .vm-test/<host>.qcow2
+  --clean                        Remove .vm-test/ disk images and logs, then exit
+  -h, --help                     Show this help message
 EOF
 }
 
@@ -85,9 +102,42 @@ while [[ $# -gt 0 ]]; do
       DISK_SIZE="${2:-}"
       shift 2
       ;;
+    --fs)
+      FS="${2:-}"
+      shift 2
+      ;;
+    --bootloader)
+      BOOTLOADER="${2:-}"
+      shift 2
+      ;;
     --swap-size)
       SWAP_SIZE="${2:-}"
       shift 2
+      ;;
+    --encrypt)
+      ENCRYPT=1
+      shift
+      ;;
+    --luks-password)
+      ENCRYPT=1
+      LUKS_PASSWORD="${2:-}"
+      shift 2
+      ;;
+    --laptop)
+      LAPTOP=1
+      shift
+      ;;
+    --gpu)
+      GPU="${2:-}"
+      shift 2
+      ;;
+    --no-yubikey)
+      NO_YUBIKEY=1
+      shift
+      ;;
+    --git-commit)
+      GIT_COMMIT=1
+      shift
       ;;
     --memory)
       MEMORY="${2:-}"
@@ -157,6 +207,28 @@ else
   KVM_ARGS=(-cpu max)
 fi
 
+UEFI_ARGS=()
+if [[ "${BOOTLOADER}" == "systemd-boot" ]]; then
+  OVMF_CODE="${OVMF_CODE_FD:-}"
+  OVMF_VARS_SRC="${OVMF_VARS_FD:-}"
+  if [[ -z "${OVMF_CODE}" || ! -f "${OVMF_CODE}" ]]; then
+    log "Locating OVMF UEFI firmware (nixpkgs#OVMF.fd)"
+    OVMF_OUT="$(nix build --no-link --print-out-paths nixpkgs#OVMF.fd)"
+    OVMF_CODE="${OVMF_OUT}/FV/OVMF_CODE.fd"
+    OVMF_VARS_SRC="${OVMF_OUT}/FV/OVMF_VARS.fd"
+  fi
+  [[ -f "${OVMF_CODE}" && -f "${OVMF_VARS_SRC}" ]] || die "OVMF UEFI firmware files not found."
+  OVMF_VARS="${VM_DIR}/${HOST}-OVMF_VARS.fd"
+  if [[ ${BOOT_ONLY} -ne 1 || ! -f "${OVMF_VARS}" ]]; then
+    cp -f "${OVMF_VARS_SRC}" "${OVMF_VARS}"
+    chmod u+w "${OVMF_VARS}"
+  fi
+  UEFI_ARGS=(
+    -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}"
+    -drive "if=pflash,format=raw,file=${OVMF_VARS}"
+  )
+fi
+
 SSH_OPTS=(
   -o StrictHostKeyChecking=no
   -o UserKnownHostsFile=/dev/null
@@ -213,10 +285,11 @@ if [[ ${BOOT_ONLY} -ne 1 ]]; then
   rm -f "${DISK_IMG}"
   qemu-img create -f qcow2 "${DISK_IMG}" "${DISK_SIZE}" >/dev/null
 
-  log "Booting installer ISO in QEMU/KVM (${MEMORY} MiB RAM, ${CPUS} vCPUs)"
+  log "Booting installer ISO in QEMU/KVM (${MEMORY} MiB RAM, ${CPUS} vCPUs, bootloader=${BOOTLOADER})"
   rm -f "${INSTALLER_LOG}"
   qemu-system-x86_64 \
     "${KVM_ARGS[@]}" \
+    "${UEFI_ARGS[@]}" \
     -m "${MEMORY}" \
     -smp "${CPUS}" \
     -boot d \
@@ -252,17 +325,38 @@ EOF
       -p "${SSH_PORT}" \
       "root@127.0.0.1" || true
   else
-    log "Running bootstrap.sh inside installer VM (host=${HOST}, disk=/dev/vda, swap=${SWAP_SIZE})"
+    BOOTSTRAP_EXTRA_ARGS=(
+      --fs "${FS}"
+      --bootloader "${BOOTLOADER}"
+      --gpu "${GPU}"
+    )
+    if [[ ${ENCRYPT} -eq 1 ]]; then
+      BOOTSTRAP_EXTRA_ARGS+=(--encrypt --luks-password "${LUKS_PASSWORD}")
+    fi
+    if [[ ${LAPTOP} -eq 1 ]]; then
+      BOOTSTRAP_EXTRA_ARGS+=(--laptop)
+    fi
+    if [[ ${NO_YUBIKEY} -eq 1 ]]; then
+      BOOTSTRAP_EXTRA_ARGS+=(--no-yubikey)
+    fi
+    if [[ ${GIT_COMMIT} -eq 1 ]]; then
+      BOOTSTRAP_EXTRA_ARGS+=(--git-commit)
+    fi
+
+    REMOTE_CMD=$(printf '%q ' \
+      bash /tmp/nixos-src/scripts/bootstrap.sh \
+      --host "${HOST}" \
+      --disk /dev/vda \
+      --swap-size "${SWAP_SIZE}" \
+      --repo-path /tmp/nixos-src \
+      --user-password "${USER_PASSWORD}" \
+      "${BOOTSTRAP_EXTRA_ARGS[@]}" \
+      --yes \
+      --no-reboot)
+
+    log "Running bootstrap.sh inside installer VM (host=${HOST}, fs=${FS}, bootloader=${BOOTLOADER}, encrypt=${ENCRYPT})"
     # shellcheck disable=SC2029
-    ssh "${SSH_OPTS[@]}" "root@127.0.0.1" \
-      "bash /tmp/nixos-src/scripts/bootstrap.sh \
-        --host '${HOST}' \
-        --disk /dev/vda \
-        --swap-size '${SWAP_SIZE}' \
-        --repo-path /tmp/nixos-src \
-        --user-password '${USER_PASSWORD}' \
-        --yes \
-        --no-reboot"
+    ssh "${SSH_OPTS[@]}" "root@127.0.0.1" "${REMOTE_CMD}"
   fi
 
   stop_installer_vm
@@ -270,7 +364,7 @@ fi
 
 if [[ ${INSTALL_ONLY} -eq 1 ]]; then
   log "Installation complete (--install-only). Boot later with:"
-  echo "  ./scripts/test-vm.sh --boot-only --host ${HOST}"
+  echo "  ./scripts/test-vm.sh --boot-only --host ${HOST} --bootloader ${BOOTLOADER}"
   exit 0
 fi
 
@@ -282,6 +376,9 @@ if [[ ${HEADLESS} -eq 1 ]]; then
 fi
 
 log "Booting installed workstation '${HOST}' from ${DISK_IMG}"
+if [[ ${ENCRYPT} -eq 1 ]]; then
+  echo "  LUKS passphrase: ${LUKS_PASSWORD}"
+fi
 if [[ ${HEADLESS} -eq 0 ]]; then
   echo "  Login user: hsiq / password: ${USER_PASSWORD}"
   echo "  Close the QEMU window when done."
@@ -291,6 +388,7 @@ fi
 
 exec qemu-system-x86_64 \
   "${KVM_ARGS[@]}" \
+  "${UEFI_ARGS[@]}" \
   -m "${MEMORY}" \
   -smp "${CPUS}" \
   -drive "file=${DISK_IMG},format=qcow2,if=virtio" \

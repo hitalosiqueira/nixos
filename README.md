@@ -56,8 +56,11 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd + earlyoom profile
 │   └── workstation-backup.nix      # Opt-in sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
 ├── scripts/
-│   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + optional LUKS2 + nixos-install)
-│   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end
+│   ├── lib/
+│   │   └── scaffold.sh             # Shared workstation host & disko.nix scaffolding helpers
+│   ├── bootstrap.sh                # On-machine workstation bootstrap (disko, ext4/btrfs, LUKS2, profiles, Restic restore)
+│   ├── bootstrap-remote.sh         # Remote workstation provisioning over SSH via nixos-anywhere + disko
+│   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end (BIOS & OVMF UEFI)
 ├── tests/
 │   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl, heartbeat & Restic restore
 │   └── workstation-backup.nix      # NixOS VM integration test for workstation Restic backup/restore, exclusions & freshness alerts
@@ -174,9 +177,11 @@ If `vault`'s NVMe fails or you rebuild `vault` on new hardware:
    '
    ```
 
-### Bootstrap a New Workstation (On-Machine ISO)
+### Bootstrap a New Workstation
 
-1. Build and flash the custom installer ISO (includes `git`, `disko`, flakes, SSH key, and `nixos-bootstrap`):
+#### Option 1: On-Machine Installer ISO (`nixos-bootstrap`)
+
+1. Build and flash the custom installer ISO (includes `git`, `disko`, `restic`, `rclone`, `sops`, `age`, flakes, SSH key, and `nixos-bootstrap`):
    ```bash
    nix build ~/nixos#installer-iso
    sudo dd if=result/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync
@@ -185,7 +190,65 @@ If `vault`'s NVMe fails or you rebuild `vault` on new hardware:
    ```bash
    sudo nixos-bootstrap
    ```
-   This interactively prompts for hostname, target disk, swap size, optional LUKS2 encryption (`--encrypt`), and user password, then scaffolds `hosts/<name>/` (using `modules/workstation.nix` + hybrid BIOS/UEFI `disko.nix`), partitions the disk, generates `hardware-configuration.nix`, runs `nixos-install`, and copies the flake checkout to `/home/hsiq/nixos`.
+   Interactive mode prompts for hostname, disk, filesystem (`ext4` or `btrfs`), bootloader (`grub` or `systemd-boot`), swap size, LUKS2 encryption, hardware profile (laptop, GPU, YubiKey), backups, and user password — or pass flags directly:
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--host <name>` | *(prompt)* | Hostname to configure (scaffolds `hosts/<name>/` if new) |
+| `--disk <device>` | *(prompt)* | Target block device to wipe and partition (e.g. `/dev/nvme0n1`) |
+| `--fs <ext4\|btrfs>` | `ext4` | Root filesystem (`btrfs` creates `@`, `@home`, `@nix`, `@log` subvolumes with `compress=zstd` + `autoScrub`) |
+| `--bootloader <grub\|systemd-boot>` | `grub` | Hybrid BIOS/UEFI `grub`, or pure-UEFI `systemd-boot` |
+| `--swap-size <size\|none>` | `4G` | Swap partition size (`none` disables swap) |
+| `--encrypt` / `--luks-password <pass>` | off | LUKS2 full-disk encryption for root + random-key swap |
+| `--laptop` | off | Enables `workstation.laptop.enable` (`power-profiles-daemon`, `upower`, `thermald`, `libinput`, lid suspend) |
+| `--gpu <none\|intel\|amd\|nvidia\|nvidia-open>` | `none` | Configures `workstation.gpu` driver & hardware acceleration profile |
+| `--no-yubikey` | off | Disables `workstation.yubikey.enable` (PAM U2F, `pcscd`, udev auto-lock) |
+| `--enable-backup` / `--backup-repo <url>` | off | Enables `services.workstationBackup` (default repo: `rclone:gdrive:<host>-restic`) |
+| `--age-key-file <path>` | — | Installs your `sops` age private key to `~/.config/sops/age/keys.txt` (`0600`) |
+| `--restore-from <repo>` | — | Restores user data & keys from a Restic snapshot (`--restore-snapshot`, default `latest`) |
+| `--tailscale-authkey-file <path>` | — | Installs a one-time Tailscale auth key for automatic first-boot join |
+| `--git-commit` | off | Commits scaffolded `hosts/<host>/` files inside `/home/hsiq/nixos` |
+
+#### Option 2: Remote Provisioning (`nixos-anywhere`)
+
+Boot the target machine from the custom installer ISO (reachable at `root@nixos-installer.local` with your SSH key pre-authorized), then provision it from your existing workstation:
+
+```bash
+nix run ~/nixos#bootstrap-remote -- \
+  --host thinkpad \
+  --target root@nixos-installer.local \
+  --disk /dev/nvme0n1 \
+  --fs btrfs \
+  --bootloader systemd-boot \
+  --encrypt \
+  --laptop \
+  --gpu intel \
+  --enable-backup \
+  --age-key-file ~/.config/sops/age/keys.txt \
+  --git-commit
+```
+
+This scaffolds `hosts/<name>/` locally, transfers LUKS keys (`--disk-encryption-keys`) and optional secrets (`--extra-files`) over SSH, runs `nixos-anywhere` + `disko`, generates `hardware-configuration.nix`, and replaces the temporary LUKS keyfile with `askPassword = true`.
+
+#### Disaster-Recovery Workstation Restore (Bootstrap + Restic)
+
+To rebuild a workstation from scratch and restore `~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, and user directories in a single pass, mount a USB containing your `age` private key (`keys.txt`) on the live installer and run:
+
+```bash
+sudo nixos-bootstrap \
+  --host hsiq-new \
+  --disk /dev/nvme0n1 \
+  --fs btrfs \
+  --bootloader systemd-boot \
+  --encrypt \
+  --enable-backup \
+  --backup-repo rclone:gdrive:hsiq-restic \
+  --age-key-file /mnt/usb/keys.txt \
+  --restore-from rclone:gdrive:hsiq-restic \
+  --git-commit
+```
+
+`nixos-bootstrap` automatically decrypts `restic/password` and `restic/rclone_conf` from `secrets/hsiq.yaml` using your age key, restores the latest snapshot into `/mnt`, and fixes ownership on `/home/hsiq`.
 
 ### Test Workstation Bootstrap in a Local QEMU/KVM VM
 
@@ -196,6 +259,9 @@ Test your local working tree end-to-end inside a QEMU/KVM virtual machine (no pu
 ./scripts/test-vm.sh
 # or via flake app:
 nix run ~/nixos#test-vm
+
+# Test Btrfs + LUKS2 encryption + OVMF UEFI (systemd-boot) + laptop profile:
+./scripts/test-vm.sh --fs btrfs --bootloader systemd-boot --encrypt --luks-password nixos --laptop --no-yubikey --git-commit
 
 # Boot installer ISO and drop into SSH to test interactive prompts manually:
 ./scripts/test-vm.sh --interactive

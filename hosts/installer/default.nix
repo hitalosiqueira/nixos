@@ -15,9 +15,14 @@ let
       pkgs.rsync
       pkgs.parted
       pkgs.util-linux
+      pkgs.restic
+      pkgs.rclone
+      pkgs.sops
+      pkgs.age
       inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko
     ];
     text = ''
+      export BOOTSTRAP_LIB="${../../scripts/lib/scaffold.sh}"
       exec bash ${../../scripts/bootstrap.sh} "$@"
     '';
   };
@@ -45,6 +50,10 @@ in
     pkgs.jq
     pkgs.rsync
     pkgs.parted
+    pkgs.restic
+    pkgs.rclone
+    pkgs.sops
+    pkgs.age
     inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko
     nixosBootstrap
   ];

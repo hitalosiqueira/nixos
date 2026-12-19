@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -6,6 +7,7 @@
 }:
 let
   identity = import ../lib/identity.nix;
+  cfg = config.workstation;
 in
 {
   imports = [
@@ -13,125 +15,196 @@ in
     inputs.home-manager.nixosModules.home-manager
   ];
 
-  home-manager = {
-    useGlobalPkgs = true;
-    useUserPackages = true;
-    users.${identity.username} = import ../home-manager;
-    extraSpecialArgs = { inherit inputs; };
+  options.workstation = {
+    yubikey.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable YubiKey PAM U2F authentication, pcscd, and auto-lock on removal.";
+    };
+
+    laptop.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Enable laptop power management, thermald, touchpad support, and lid-switch suspend.";
+    };
+
+    gpu = lib.mkOption {
+      type = lib.types.enum [
+        "none"
+        "intel"
+        "amd"
+        "nvidia"
+        "nvidia-open"
+      ];
+      default = "none";
+      description = "Optional GPU driver and hardware acceleration profile.";
+    };
   };
 
-  hardware.bluetooth = {
-    enable = true;
-    powerOnBoot = true;
-    settings = {
-      General = {
-        Experimental = true;
-        FastConnectable = true;
+  config = lib.mkMerge [
+    {
+      home-manager = {
+        useGlobalPkgs = true;
+        useUserPackages = true;
+        users.${identity.username} = import ../home-manager;
+        extraSpecialArgs = { inherit inputs; };
       };
-      Policy = {
-        AutoEnable = true;
+
+      hardware.bluetooth = {
+        enable = true;
+        powerOnBoot = true;
+        settings = {
+          General = {
+            Experimental = true;
+            FastConnectable = true;
+          };
+          Policy = {
+            AutoEnable = true;
+          };
+        };
       };
-    };
-  };
 
-  services.udev.packages = [ pkgs.yubikey-personalization ];
-  services.udev.extraRules = ''
-    ACTION=="remove",\
-     ENV{ID_BUS}=="usb",\
-     ENV{ID_MODEL_ID}=="0407",\
-     ENV{ID_VENDOR_ID}=="1050",\
-     ENV{ID_VENDOR}=="Yubico",\
-     RUN+="${pkgs.systemd}/bin/loginctl lock-sessions"
-  '';
+      programs.gnupg.agent = {
+        enable = true;
+        enableSSHSupport = false;
+      };
 
-  programs.gnupg.agent = {
-    enable = true;
-    enableSSHSupport = false;
-  };
-  security.pam = {
-    u2f = {
-      enable = true;
-      settings.cue = true;
-    };
-    services = {
-      login.u2f.enable = true;
-      sudo.u2f.enable = true;
-      kde.u2f.enable = true;
-      polkit-1.u2f.enable = true;
-    };
-  };
-  services.pcscd.enable = true;
+      # Select internationalisation properties.
+      i18n.defaultLocale = "en_US.UTF-8";
 
-  # Select internationalisation properties.
-  i18n.defaultLocale = "en_US.UTF-8";
+      i18n.extraLocaleSettings = lib.genAttrs [
+        "LC_ADDRESS"
+        "LC_IDENTIFICATION"
+        "LC_MEASUREMENT"
+        "LC_MONETARY"
+        "LC_NAME"
+        "LC_NUMERIC"
+        "LC_PAPER"
+        "LC_TELEPHONE"
+        "LC_TIME"
+      ] (_: "pt_PT.UTF-8");
 
-  i18n.extraLocaleSettings = lib.genAttrs [
-    "LC_ADDRESS"
-    "LC_IDENTIFICATION"
-    "LC_MEASUREMENT"
-    "LC_MONETARY"
-    "LC_NAME"
-    "LC_NUMERIC"
-    "LC_PAPER"
-    "LC_TELEPHONE"
-    "LC_TIME"
-  ] (_: "pt_PT.UTF-8");
+      # Enable the X11 windowing system.
+      services.xserver.enable = true;
 
-  # Enable the X11 windowing system.
-  services.xserver.enable = true;
+      # Enable the KDE Plasma Desktop Environment.
+      services.displayManager.sddm.enable = true;
+      services.desktopManager.plasma6.enable = true;
 
-  # Enable the KDE Plasma Desktop Environment.
-  services.displayManager.sddm.enable = true;
-  services.desktopManager.plasma6.enable = true;
+      # Configure keymap in X11
+      services.xserver.xkb = {
+        layout = "us";
+        variant = "";
+        options = "caps:ctrl_modifier";
+      };
 
-  # Configure keymap in X11
-  services.xserver.xkb = {
-    layout = "us";
-    variant = "";
-    options = "caps:ctrl_modifier";
-  };
+      # Make zsh the default shell
+      programs.zsh.enable = true;
+      users.defaultUserShell = pkgs.zsh;
 
-  # Make zsh the default shell
-  programs.zsh.enable = true;
-  users.defaultUserShell = pkgs.zsh;
+      # Enable CUPS to print documents.
+      services.printing.enable = true;
 
-  # Enable CUPS to print documents.
-  services.printing.enable = true;
+      # Enable LVFS firmware updates.
+      services.fwupd.enable = true;
 
-  # Enable LVFS firmware updates.
-  services.fwupd.enable = true;
+      # Proactively kill runaway processes before the desktop freezes under OOM pressure.
+      services.earlyoom.enable = lib.mkDefault true;
 
-  # Proactively kill runaway processes before the desktop freezes under OOM pressure.
-  services.earlyoom.enable = lib.mkDefault true;
+      # Enable sound with pipewire.
+      services.pulseaudio.enable = false;
+      security.rtkit.enable = true;
+      services.pipewire = {
+        enable = true;
+        alsa.enable = true;
+        alsa.support32Bit = true;
+        pulse.enable = true;
+      };
 
-  # Enable sound with pipewire.
-  services.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-  };
+      # Install firefox.
+      programs.firefox.enable = true;
 
-  # Install firefox.
-  programs.firefox.enable = true;
+      # Allow unfree packages
+      nixpkgs.config.allowUnfree = true;
 
-  # Allow unfree packages
-  nixpkgs.config.allowUnfree = true;
+      environment.systemPackages = with pkgs; [
+        wl-clipboard
+        openssl
+        scrcpy
+        android-tools
+        age
+        sops
+        ssh-to-age
+      ];
 
-  environment.systemPackages = with pkgs; [
-    pam_u2f
-    wl-clipboard
-    openssl
-    scrcpy
-    android-tools
-    age
-    sops
-    ssh-to-age
-  ];
+      nixpkgs.overlays = [
+        inputs.antigravity-nix.overlays.default
+      ];
+    }
 
-  nixpkgs.overlays = [
-    inputs.antigravity-nix.overlays.default
+    (lib.mkIf cfg.yubikey.enable {
+      services.udev.packages = [ pkgs.yubikey-personalization ];
+      services.udev.extraRules = ''
+        ACTION=="remove",\
+         ENV{ID_BUS}=="usb",\
+         ENV{ID_MODEL_ID}=="0407",\
+         ENV{ID_VENDOR_ID}=="1050",\
+         ENV{ID_VENDOR}=="Yubico",\
+         RUN+="${pkgs.systemd}/bin/loginctl lock-sessions"
+      '';
+
+      security.pam = {
+        u2f = {
+          enable = true;
+          settings.cue = true;
+        };
+        services = {
+          login.u2f.enable = true;
+          sudo.u2f.enable = true;
+          kde.u2f.enable = true;
+          polkit-1.u2f.enable = true;
+        };
+      };
+      services.pcscd.enable = true;
+
+      environment.systemPackages = [ pkgs.pam_u2f ];
+    })
+
+    (lib.mkIf cfg.laptop.enable {
+      services.power-profiles-daemon.enable = lib.mkDefault true;
+      services.upower.enable = lib.mkDefault true;
+      services.libinput.enable = lib.mkDefault true;
+      services.thermald.enable = lib.mkDefault true;
+      services.logind.settings.Login.HandleLidSwitch = lib.mkDefault "suspend";
+    })
+
+    (lib.mkIf (cfg.gpu == "intel") {
+      hardware.graphics = {
+        enable = true;
+        extraPackages = with pkgs; [
+          intel-media-driver
+          vpl-gpu-rt
+        ];
+      };
+    })
+
+    (lib.mkIf (cfg.gpu == "amd") {
+      hardware.graphics = {
+        enable = true;
+        enable32Bit = true;
+      };
+      services.xserver.videoDrivers = [ "amdgpu" ];
+    })
+
+    (lib.mkIf (cfg.gpu == "nvidia" || cfg.gpu == "nvidia-open") {
+      hardware.graphics.enable = true;
+      services.xserver.videoDrivers = [ "nvidia" ];
+      hardware.nvidia = {
+        modesetting.enable = true;
+        open = cfg.gpu == "nvidia-open";
+        nvidiaSettings = true;
+        powerManagement.enable = lib.mkDefault true;
+      };
+    })
   ];
 }
