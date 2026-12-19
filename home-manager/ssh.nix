@@ -17,6 +17,7 @@ in
       "github github.com" = {
         hostname = "github.com";
         user = "git";
+        addKeysToAgent = "no";
         identityFile = [
           "~/.ssh/id_ed25519_sk"
           "~/.ssh/id_ed25519"
@@ -25,6 +26,10 @@ in
       vault = {
         hostname = "vault";
         user = identity.username;
+        addKeysToAgent = "no";
+        controlMaster = "auto";
+        controlPath = "~/.ssh/cm-%r@%h:%p";
+        controlPersist = "10m";
         identityFile = [
           "~/.ssh/id_ed25519_sk"
           "~/.ssh/id_ed25519"
