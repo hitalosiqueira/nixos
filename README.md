@@ -36,13 +36,17 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── modules/
 │   ├── common.nix                  # Shared Nix settings, timezone, base user/packages, Avahi client, Tailscale
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
-│   └── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
+│   ├── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
+│   └── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey workstation profile
+├── scripts/
+│   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + scaffold + nixos-install)
+│   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end
 ├── hosts/
 │   ├── hsiq/
-│   │   ├── default.nix             # Workstation config (Plasma 6, YubiKey, audio, packages)
+│   │   ├── default.nix             # Workstation host config (imports modules/workstation.nix)
 │   │   └── hardware-configuration.nix
 │   ├── installer/
-│   │   └── default.nix             # Custom minimal installer ISO with SSH key & Avahi
+│   │   └── default.nix             # Custom minimal installer ISO with SSH key, Avahi, disko & nixos-bootstrap
 │   └── vault/
 │       ├── default.nix             # Headless Vaultwarden server (Tailscale-only SSH & Vaultwarden)
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
@@ -80,6 +84,39 @@ update
 
 ```bash
 nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
+```
+
+### Bootstrap a New Workstation (On-Machine ISO)
+
+1. Build and flash the custom installer ISO (includes `git`, `disko`, flakes, SSH key, and `nixos-bootstrap`):
+   ```bash
+   nix build ~/nixos#installer-iso
+   sudo dd if=result/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync
+   ```
+2. Boot the target machine from the USB drive and run:
+   ```bash
+   sudo nixos-bootstrap
+   ```
+   This interactively prompts for hostname, target disk, swap size, and user password, then scaffolds `hosts/<name>/` (using `modules/workstation.nix` + hybrid BIOS/UEFI `disko.nix`), partitions the disk, generates `hardware-configuration.nix`, runs `nixos-install`, and copies the flake checkout to `/home/hsiq/nixos`.
+
+### Test Workstation Bootstrap in a Local QEMU/KVM VM
+
+Test your local working tree end-to-end inside a QEMU/KVM virtual machine (no push required):
+
+```bash
+# Automated install + boot into a graphical KDE Plasma 6 QEMU window (user: hsiq / pass: nixos):
+./scripts/test-vm.sh
+# or via flake app:
+nix run ~/nixos#test-vm
+
+# Boot installer ISO and drop into SSH to test interactive prompts manually:
+./scripts/test-vm.sh --interactive
+
+# Re-boot an already-installed VM disk without reinstalling:
+./scripts/test-vm.sh --boot-only
+
+# Clean up temporary VM disks and logs (.vm-test/):
+./scripts/test-vm.sh --clean
 ```
 
 ### Bootstrap a New `vault` Server (`nixos-anywhere` + `disko`)

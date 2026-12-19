@@ -31,11 +31,9 @@
   outputs =
     {
       nixpkgs,
-      home-manager,
       ...
     }@inputs:
     let
-      identity = import ./lib/identity.nix;
       system = "x86_64-linux";
       supportedSystems = [
         system
@@ -53,6 +51,10 @@
           inherit system modules;
           specialArgs = { inherit inputs; };
         };
+
+      hostDirs = nixpkgs.lib.filterAttrs (
+        name: type: type == "directory" && name != "installer"
+      ) (builtins.readDir ./hosts);
     in
     {
       homeModules.nixvim = import ./home-manager/nixvim {
@@ -60,21 +62,26 @@
       };
 
       nixvimModules.default = nixvimConfig;
-      nixosConfigurations = {
-        hsiq = mkHost [
-          ./hosts/hsiq
-          home-manager.nixosModules.home-manager
-          {
-            home-manager.useGlobalPkgs = true;
-            home-manager.useUserPackages = true;
-            home-manager.users.${identity.username} = import ./home-manager;
-            home-manager.extraSpecialArgs = { inherit inputs; };
-          }
-        ];
+      nixosConfigurations = nixpkgs.lib.mapAttrs (name: _: mkHost [ ./hosts/${name} ]) hostDirs;
 
-        vault = mkHost [
-          ./hosts/vault
-        ];
+      apps.${system}.test-vm = {
+        type = "app";
+        program = "${
+          pkgs.writeShellApplication {
+            name = "test-vm";
+            runtimeInputs = with pkgs; [
+              qemu_kvm
+              openssh
+              rsync
+              gnutar
+              coreutils
+              git
+            ];
+            text = ''
+              exec bash ${./scripts/test-vm.sh} "$@"
+            '';
+          }
+        }/bin/test-vm";
       };
 
       devShells.${system}.go = pkgs.mkShell {
