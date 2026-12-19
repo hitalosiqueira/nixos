@@ -58,30 +58,84 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.curl
+      pkgs.jq
       pkgs.systemd
     ];
     text = ''
       NTFY_URL="$(cat "${config.sops.secrets."alerts/ntfy_url".path}")"
       UPTIME="$(${pkgs.procps}/bin/uptime -p)"
       DISK="$(df -h / --output=used,size,pcent | tail -n 1 | tr -s ' ')"
+      DISK_PCT="$(df --output=pcent / | tail -n 1 | tr -dc '0-9')"
+
+      ATTN=0
+      WARNINGS=""
       SERVICES=""
       for svc in vaultwarden caddy smartd tailscaled; do
         STATE="$(systemctl is-active "$svc" || true)"
         SERVICES="''${SERVICES}''${svc}: ''${STATE}"$'\n'
+        if [ "$STATE" != "active" ]; then
+          ATTN=1
+          WARNINGS="''${WARNINGS}- Service ''${svc} is ''${STATE}"$'\n'
+        fi
       done
-      BACKUP_RESULT="$(systemctl show restic-backups-vaultwarden.service -p Result --value || true)"
-      BACKUP_TIME="$(systemctl show restic-backups-vaultwarden.service -p ExecMainExitTimestamp --value || true)"
 
-      BODY="$(printf 'Uptime: %s\nRoot disk:%s\nLast backup: %s (%s)\n\nServices:\n%s' \
-        "$UPTIME" "$DISK" "$BACKUP_RESULT" "$BACKUP_TIME" "$SERVICES")"
+      if [ -n "$DISK_PCT" ] && [ "$DISK_PCT" -ge ${toString cfg.heartbeat.diskWarnPercent} ]; then
+        ATTN=1
+        WARNINGS="''${WARNINGS}- Root disk usage is ''${DISK_PCT}% (threshold: ${toString cfg.heartbeat.diskWarnPercent}%)"$'\n'
+      fi
+
+      RESTIC_BIN="/run/current-system/sw/bin/restic-vaultwarden"
+      if [ -x "$RESTIC_BIN" ]; then
+        SNAP_TIME="$("$RESTIC_BIN" snapshots --latest 1 --json 2>/dev/null | jq -r '.[0].time // empty' || true)"
+        if [ -n "$SNAP_TIME" ]; then
+          SNAP_EPOCH="$(date -d "$SNAP_TIME" +%s 2>/dev/null || echo 0)"
+          NOW_EPOCH="$(date +%s)"
+          AGE_HOURS=$(( (NOW_EPOCH - SNAP_EPOCH) / 3600 ))
+          BACKUP_INFO="''${SNAP_TIME} (''${AGE_HOURS}h ago)"
+          if [ "$SNAP_EPOCH" -eq 0 ] || [ "$AGE_HOURS" -gt ${toString cfg.heartbeat.maxBackupAgeHours} ]; then
+            ATTN=1
+            WARNINGS="''${WARNINGS}- Latest Restic snapshot is ''${AGE_HOURS}h old (threshold: ${toString cfg.heartbeat.maxBackupAgeHours}h)"$'\n'
+          fi
+        else
+          ATTN=1
+          BACKUP_INFO="unavailable (failed to query Restic repository)"
+          WARNINGS="''${WARNINGS}- Failed to query latest Restic snapshot"$'\n'
+        fi
+      else
+        BACKUP_RESULT="$(systemctl show restic-backups-vaultwarden.service -p Result --value || true)"
+        BACKUP_TIME="$(systemctl show restic-backups-vaultwarden.service -p ExecMainExitTimestamp --value || true)"
+        BACKUP_INFO="''${BACKUP_RESULT} (''${BACKUP_TIME})"
+      fi
+
+      BOOTED_KERNEL="$(readlink -f /run/booted-system/kernel 2>/dev/null || true)"
+      CURRENT_KERNEL="$(readlink -f /run/current-system/kernel 2>/dev/null || true)"
+      if [ -n "$BOOTED_KERNEL" ] && [ -n "$CURRENT_KERNEL" ] && [ "$BOOTED_KERNEL" != "$CURRENT_KERNEL" ]; then
+        REBOOT_STATUS="yes (kernel updated)"
+      else
+        REBOOT_STATUS="no"
+      fi
+
+      if [ "$ATTN" -ne 0 ]; then
+        TITLE="${config.networking.hostName}: weekly heartbeat (ATTENTION)"
+        PRIORITY="high"
+        TAGS="warning,rotating_light"
+        BODY="$(printf 'ATTENTION:\n%s\nUptime: %s\nRoot disk:%s\nReboot required: %s\nLatest backup: %s\n\nServices:\n%s' \
+          "$WARNINGS" "$UPTIME" "$DISK" "$REBOOT_STATUS" "$BACKUP_INFO" "$SERVICES")"
+      else
+        TITLE="${config.networking.hostName}: weekly heartbeat"
+        PRIORITY="low"
+        TAGS="white_check_mark,heart"
+        BODY="$(printf 'Uptime: %s\nRoot disk:%s\nReboot required: %s\nLatest backup: %s\n\nServices:\n%s' \
+          "$UPTIME" "$DISK" "$REBOOT_STATUS" "$BACKUP_INFO" "$SERVICES")"
+      fi
 
       curl -fsS \
         --retry 3 \
         --retry-delay 5 \
         --retry-connrefused \
-        -H "Title: ${config.networking.hostName}: weekly heartbeat" \
-        -H "Priority: low" \
-        -H "Tags: white_check_mark,heart" \
+        -H "Title: $TITLE" \
+        -H "Priority: $PRIORITY" \
+        -H "Tags: $TAGS" \
         --data-binary "$BODY" \
         "$NTFY_URL"
     '';
@@ -125,6 +179,18 @@ in
         type = lib.types.str;
         default = "Sun 09:00";
         description = "Systemd OnCalendar schedule for the vault heartbeat.";
+      };
+
+      diskWarnPercent = lib.mkOption {
+        type = lib.types.ints.between 1 100;
+        default = 80;
+        description = "Escalate heartbeat alert priority when root disk usage meets or exceeds this percentage.";
+      };
+
+      maxBackupAgeHours = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 48;
+        description = "Escalate heartbeat alert priority when the latest Restic snapshot is older than this many hours.";
       };
     };
 

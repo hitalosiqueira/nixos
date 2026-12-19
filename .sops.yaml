@@ -8,3 +8,7 @@ creation_rules:
       - age:
           - *admin
           - *vault
+  - path_regex: ^secrets/hsiq\.yaml$
+    key_groups:
+      - age:
+          - *admin

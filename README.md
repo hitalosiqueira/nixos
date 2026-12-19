@@ -19,7 +19,9 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
   - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
   - Off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
-  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat (`modules/vault-alerts.nix`).
+  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and pending kernel reboots (`modules/vault-alerts.nix`).
+- **Workstation Backups (`hsiq`)**:
+  - Daily off-site encrypted Restic backups of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `delta` for Git diffs, `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
@@ -46,7 +48,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── vault-alerts.nix            # Systemd OnFailure and smartd NVMe disk health push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   └── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd profile
+│   ├── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd profile
+│   └── workstation-backup.nix      # Opt-in sops-nix + Restic/Rclone workstation backups & ntfy.sh failure alerts
 ├── scripts/
 │   ├── bootstrap.sh                # On-machine workstation bootstrap script (disko + optional LUKS2 + nixos-install)
 │   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end
@@ -103,6 +106,18 @@ deploy-vault
 ```bash
 nix fmt
 nix flake check
+```
+
+### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
+
+`hsiq` runs daily encrypted Restic backups of essential keys/configs and user directories to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
+
+To trigger, inspect, or restore workstation backups manually:
+
+```bash
+sudo systemctl start restic-backups-workstation.service
+sudo restic-workstation snapshots
+sudo restic-workstation restore latest --target /tmp/hsiq-restore
 ```
 
 ### Off-Site `vault` Restic Backups to Google Drive (`sops-nix`)
