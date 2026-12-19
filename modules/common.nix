@@ -18,4 +18,10 @@
     enable = true;
     nssmdns4 = true;
   };
+
+  # Enable Tailscale for private mesh networking and HTTPS.
+  services.tailscale = {
+    enable = true;
+    openFirewall = true;
+  };
 }

@@ -101,7 +101,7 @@ in
     config = {
       ROCKET_ADDRESS = "127.0.0.1";
       ROCKET_PORT = 8222;
-      DOMAIN = "https://vault.local";
+      DOMAIN = "https://vault.tail04b7a1.ts.net";
 
       SIGNUPS_ALLOWED = false;
       WEBSOCKET_ENABLED = true;
@@ -110,6 +110,19 @@ in
 
   services.caddy = {
     enable = true;
+
+    virtualHosts."http://:80".extraConfig = ''
+      handle /ca.crt {
+        header Content-Type application/x-x509-ca-cert
+        header Content-Disposition "attachment; filename=ca.crt"
+        root * ${../secrets/certs}
+        file_server
+      }
+
+      handle {
+        redir https://vault.local{uri} permanent
+      }
+    '';
 
     virtualHosts."https://vault.local".extraConfig = ''
       tls /var/lib/caddy/certs/vault.local.crt \

@@ -37,6 +37,10 @@
   };
 
   security.sudo.wheelNeedsPassword = false;
+  nix.settings.trusted-users = [
+    "root"
+    "@wheel"
+  ];
 
   users.users."hsiq" = {
     isNormalUser = true;
