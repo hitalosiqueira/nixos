@@ -65,7 +65,6 @@
         inherit (inputs) nixvim nixpkgs;
       };
 
-      nixvimModules.default = nixvimConfig;
       nixosConfigurations = nixpkgs.lib.mapAttrs (name: _: mkHost [ ./hosts/${name} ]) hostDirs;
 
       apps.${system}.test-vm = {

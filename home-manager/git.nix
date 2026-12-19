@@ -5,6 +5,14 @@ in
   programs = {
     git = {
       enable = true;
+      signing = {
+        format = "ssh";
+        key = "~/.ssh/id_ed25519.pub";
+        signByDefault = true;
+        allowedSigners = builtins.concatStringsSep "\n" (
+          map (k: "${identity.email} ${k}") identity.sshKeys
+        );
+      };
       settings = {
         user = {
           name = identity.fullName;
