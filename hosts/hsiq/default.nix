@@ -6,11 +6,7 @@
     ../../modules/workstation-backup.nix
   ];
 
-  # Bootloader.
-  boot.loader.systemd-boot = {
-    enable = true;
-    configurationLimit = 10;
-  };
+  # UEFI bootloader (lanzaboote via workstation.secureBoot.enable).
   boot.loader.efi.canTouchEfiVariables = true;
 
   networking.hostName = "hsiq";

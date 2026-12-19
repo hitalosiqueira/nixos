@@ -47,10 +47,28 @@ in
       description = "Enable rootless Podman with Docker CLI compatibility and podman-compose.";
     };
 
-    secureBoot.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Enable UEFI Secure Boot signing via lanzaboote (requires /var/lib/sbctl keys created with sbctl).";
+    secureBoot = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Enable UEFI Secure Boot signing via lanzaboote (requires /var/lib/sbctl keys or autoProvision).";
+      };
+
+      lockdown = lib.mkOption {
+        type = lib.types.enum [
+          "none"
+          "integrity"
+          "confidentiality"
+        ];
+        default = "integrity";
+        description = "Linux kernel lockdown mode to enforce when Secure Boot is enabled.";
+      };
+
+      autoProvision = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Automatically generate /var/lib/sbctl keys and prepare systemd-boot auto-enrollment (with Microsoft keys) on first boot. Disable after enrollment for strict allowUnsigned = false.";
+      };
     };
   };
 
@@ -231,10 +249,21 @@ in
 
     (lib.mkIf cfg.secureBoot.enable {
       boot.loader.systemd-boot.enable = lib.mkForce false;
+      boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
+      boot.kernelParams = lib.optional (
+        cfg.secureBoot.lockdown != "none"
+      ) "lockdown=${cfg.secureBoot.lockdown}";
       boot.lanzaboote = {
         enable = true;
         pkiBundle = "/var/lib/sbctl";
         configurationLimit = lib.mkDefault 10;
+        settings.editor = lib.mkDefault false;
+        autoGenerateKeys.enable = cfg.secureBoot.autoProvision;
+        autoEnrollKeys = {
+          enable = cfg.secureBoot.autoProvision;
+          autoReboot = false;
+          includeMicrosoftKeys = true;
+        };
       };
       security.tpm2 = {
         enable = true;

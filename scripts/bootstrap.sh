@@ -37,6 +37,8 @@ LAPTOP_SET=0
 GPU=""
 NO_YUBIKEY=0
 NO_YUBIKEY_SET=0
+SECURE_BOOT=0
+SECURE_BOOT_SET=0
 ENABLE_BACKUP=0
 ENABLE_BACKUP_SET=0
 BACKUP_REPO=""
@@ -73,6 +75,7 @@ Hardware & Profile Options:
   --laptop                       Enable laptop profile (power-profiles-daemon, thermald, touchpad, lid suspend)
   --gpu <profile>                GPU profile: none, intel, amd, nvidia, nvidia-open (default: none)
   --no-yubikey                   Disable YubiKey PAM U2F / pcscd / udev auto-lock rules
+  --secure-boot                  Enable UEFI Secure Boot (lanzaboote auto-provisioning; requires systemd-boot)
 
 Backup & Disaster-Recovery Restore Options:
   --enable-backup                Enable automated off-site Restic backups (services.workstationBackup)
@@ -171,6 +174,11 @@ while [[ $# -gt 0 ]]; do
     --no-yubikey)
       NO_YUBIKEY=1
       NO_YUBIKEY_SET=1
+      shift
+      ;;
+    --secure-boot)
+      SECURE_BOOT=1
+      SECURE_BOOT_SET=1
       shift
       ;;
     --enable-backup)
@@ -297,12 +305,24 @@ if [[ -z "${FS}" ]]; then
   FS="${FS:-${DEFAULT_FS}}"
 fi
 
-# Prompt for bootloader if omitted
+# Prompt for bootloader if omitted (auto-select systemd-boot when --secure-boot is requested)
 if [[ -z "${BOOTLOADER}" ]]; then
-  if [[ ${INTERACTIVE} -eq 1 ]]; then
-    read -r -p "Bootloader [grub/systemd-boot, default: ${DEFAULT_BOOTLOADER}]: " BOOTLOADER
+  if [[ ${SECURE_BOOT} -eq 1 ]]; then
+    BOOTLOADER="systemd-boot"
+  else
+    if [[ ${INTERACTIVE} -eq 1 ]]; then
+      read -r -p "Bootloader [grub/systemd-boot, default: ${DEFAULT_BOOTLOADER}]: " BOOTLOADER
+    fi
+    BOOTLOADER="${BOOTLOADER:-${DEFAULT_BOOTLOADER}}"
   fi
-  BOOTLOADER="${BOOTLOADER:-${DEFAULT_BOOTLOADER}}"
+fi
+
+# Prompt for Secure Boot when using UEFI systemd-boot in interactive mode
+if [[ "${BOOTLOADER}" == "systemd-boot" && ${SECURE_BOOT_SET} -eq 0 && ${INTERACTIVE} -eq 1 ]]; then
+  read -r -p "Enable UEFI Secure Boot (lanzaboote auto-provisioning)? [y/N]: " sb_choice
+  if [[ "${sb_choice}" =~ ^[Yy]$ ]]; then
+    SECURE_BOOT=1
+  fi
 fi
 
 # Prompt for swap size if omitted
@@ -379,7 +399,7 @@ if [[ ${ENABLE_BACKUP} -eq 1 && -z "${BACKUP_REPO}" ]]; then
 fi
 
 # Validate options via shared helper
-validate_bootstrap_options "${HOST}" "${FS}" "${BOOTLOADER}" "${GPU}"
+validate_bootstrap_options "${HOST}" "${FS}" "${BOOTLOADER}" "${GPU}" "${SECURE_BOOT}"
 
 if [[ "${BOOTLOADER}" == "systemd-boot" && ! -d /sys/firmware/efi/efivars ]]; then
   if [[ ${ASSUME_YES} -ne 1 ]]; then
@@ -468,7 +488,8 @@ if [[ ! -f "${HOST_DIR}/default.nix" ]]; then
     "${ENABLE_BACKUP}" \
     "${BACKUP_REPO}" \
     "${SOPS_FILE}" \
-    "${TAILSCALE_ENABLED}"
+    "${TAILSCALE_ENABLED}" \
+    "${SECURE_BOOT}"
 else
   log "Using existing host configuration: hosts/${HOST}"
   if [[ ! -f "${HOST_DIR}/disko.nix" ]]; then
@@ -486,7 +507,7 @@ echo "  Filesystem:  ${FS}"
 echo "  Bootloader:  ${BOOTLOADER}"
 echo "  Swap size:   ${SWAP_SIZE}"
 echo "  Encryption:  $([[ ${ENCRYPT} -eq 1 ]] && echo "LUKS2 (root + random-key swap)" || echo "none")"
-echo "  Profile:     laptop=$([[ ${LAPTOP} -eq 1 ]] && echo "yes" || echo "no"), gpu=${GPU}, yubikey=$([[ ${NO_YUBIKEY} -eq 1 ]] && echo "no" || echo "yes")"
+echo "  Profile:     laptop=$([[ ${LAPTOP} -eq 1 ]] && echo "yes" || echo "no"), gpu=${GPU}, yubikey=$([[ ${NO_YUBIKEY} -eq 1 ]] && echo "no" || echo "yes"), secure-boot=$([[ ${SECURE_BOOT} -eq 1 ]] && echo "lanzaboote (auto-provision)" || echo "no")"
 echo "  Backups:     $([[ ${ENABLE_BACKUP} -eq 1 ]] && echo "enabled (${BACKUP_REPO})" || echo "disabled")"
 echo "  Restore:     ${RESTORE_FROM:-none}"
 echo "  Tailscale:   $([[ ${TAILSCALE_ENABLED} -eq 1 ]] && echo "auto-join on first boot" || echo "manual")"
@@ -622,6 +643,7 @@ Next steps after rebooting into '${HOST}':
 $([[ ${TAILSCALE_ENABLED} -eq 1 ]] && echo "  2. Verify Tailscale auto-join:  tailscale status (then remove /var/lib/tailscale/authkey)" || echo "  2. Authenticate Tailscale:  sudo tailscale up")
 $([[ ${NO_YUBIKEY} -eq 1 ]] && echo "  3. YubiKey U2F is disabled on this host." || echo "  3. (Optional) Register YubiKey U2F:  mkdir -p ~/.config/Yubico && pamu2fcfg > ~/.config/Yubico/u2f_keys")
 $([[ ${GIT_COMMIT} -eq 1 && ${SCAFFOLDED} -eq 1 ]] && echo "  4. Push your committed host config in ~/nixos:  git push" || echo "  4. Commit your new host config in ~/nixos:  git status && git commit -m \"Add ${HOST} host\"")
+$([[ ${SECURE_BOOT} -eq 1 ]] && echo "  5. Secure Boot: ensure UEFI is in Setup Mode, reboot once to auto-enroll keys, verify with 'sudo sbctl status', then remove 'autoProvision = true;' from hosts/${HOST}/default.nix and rebuild." || true)
 EOF
 
 if [[ ${NO_REBOOT} -eq 1 ]]; then

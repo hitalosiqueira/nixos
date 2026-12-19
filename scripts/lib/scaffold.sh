@@ -7,6 +7,7 @@ validate_bootstrap_options() {
   local fs="$2"
   local bootloader="$3"
   local gpu="$4"
+  local secure_boot="${5:-0}"
 
   if [[ ! "${host}" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]; then
     die "Invalid hostname '${host}'. Use alphanumeric characters, '-' or '_'."
@@ -29,6 +30,10 @@ validate_bootstrap_options() {
     none|intel|amd|nvidia|nvidia-open) ;;
     *) die "Invalid GPU profile '${gpu}'. Expected one of: none, intel, amd, nvidia, nvidia-open." ;;
   esac
+
+  if [[ "${secure_boot}" -eq 1 && "${bootloader}" != "systemd-boot" ]]; then
+    die "--secure-boot requires --bootloader systemd-boot (UEFI only)."
+  fi
 }
 
 scaffold_workstation_host() {
@@ -47,6 +52,7 @@ scaffold_workstation_host() {
   local backup_repo="${13}"
   local sops_file="${14}"
   local tailscale_authkey="${15}"
+  local secure_boot="${16:-0}"
 
   mkdir -p "${host_dir}"
 
@@ -267,7 +273,12 @@ EOF
 
 EOF
 
-    if [[ "${bootloader}" == "systemd-boot" ]]; then
+    if [[ "${secure_boot}" -eq 1 ]]; then
+      cat <<'EOF'
+  # UEFI bootloader (lanzaboote via workstation.secureBoot.enable).
+  boot.loader.efi.canTouchEfiVariables = true;
+EOF
+    elif [[ "${bootloader}" == "systemd-boot" ]]; then
       cat <<'EOF'
   # UEFI bootloader.
   boot.loader.systemd-boot = {
@@ -300,7 +311,7 @@ EOF
 EOF
     fi
 
-    if [[ "${laptop}" -eq 1 || "${gpu}" != "none" || "${no_yubikey}" -eq 1 ]]; then
+    if [[ "${laptop}" -eq 1 || "${gpu}" != "none" || "${no_yubikey}" -eq 1 || "${secure_boot}" -eq 1 ]]; then
       printf '\n  workstation = {\n'
       if [[ "${no_yubikey}" -eq 1 ]]; then
         echo "    yubikey.enable = false;"
@@ -310,6 +321,14 @@ EOF
       fi
       if [[ "${gpu}" != "none" ]]; then
         echo "    gpu = \"${gpu}\";"
+      fi
+      if [[ "${secure_boot}" -eq 1 ]]; then
+        cat <<'EOF'
+    secureBoot = {
+      enable = true;
+      autoProvision = true;
+    };
+EOF
       fi
       printf '  };\n'
     fi

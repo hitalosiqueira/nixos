@@ -21,6 +21,8 @@ let
       null;
   effectiveUrlFile =
     if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
+  lanzabooteEnabled = lib.attrByPath [ "boot" "lanzaboote" "enable" ] false config;
+  lanzabootePkiBundle = lib.attrByPath [ "boot" "lanzaboote" "pkiBundle" ] null config;
 
   freshnessCheckScript = pkgs.writeShellApplication {
     name = "workstation-backup-check";
@@ -151,6 +153,12 @@ in
       description = "Glob patterns excluded from the workstation Restic backup.";
     };
 
+    backupSecureBootKeys = lib.mkOption {
+      type = lib.types.bool;
+      default = lanzabooteEnabled;
+      description = "Include the lanzaboote/sbctl PKI bundle (/var/lib/sbctl) in the encrypted Restic backup when Secure Boot is enabled.";
+    };
+
     timerConfig = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = {
@@ -220,10 +228,12 @@ in
     services.restic.backups.workstation = {
       inherit (cfg)
         repository
-        paths
         exclude
         timerConfig
         ;
+      paths =
+        cfg.paths
+        ++ lib.optional (cfg.backupSecureBootKeys && lanzabootePkiBundle != null) lanzabootePkiBundle;
       initialize = true;
       passwordFile = effectivePasswordFile;
       runCheck = true;

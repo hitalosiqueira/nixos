@@ -23,13 +23,15 @@ HOST=""
 TARGET=""
 DISK=""
 FS="${DEFAULT_FS}"
-BOOTLOADER="${DEFAULT_BOOTLOADER}"
+BOOTLOADER=""
+BOOTLOADER_SET=0
 SWAP_SIZE="${DEFAULT_SWAP_SIZE}"
 ENCRYPT=0
 LUKS_PASSWORD=""
 LAPTOP=0
 GPU="${DEFAULT_GPU}"
 NO_YUBIKEY=0
+SECURE_BOOT=0
 ENABLE_BACKUP=0
 BACKUP_REPO=""
 SOPS_FILE="${DEFAULT_SOPS_FILE}"
@@ -62,6 +64,7 @@ Workstation Options:
   --laptop                       Enable laptop profile (power-profiles-daemon, thermald, touchpad, lid suspend)
   --gpu <profile>                GPU profile: none, intel, amd, nvidia, nvidia-open (default: none)
   --no-yubikey                   Disable YubiKey PAM U2F / pcscd / udev auto-lock rules
+  --secure-boot                  Enable UEFI Secure Boot (lanzaboote auto-provisioning; requires systemd-boot)
   --enable-backup                Enable automated off-site Restic backups (services.workstationBackup)
   --backup-repo <url>            Restic repository URL (default: rclone:gdrive:<host>-restic)
   --sops-file <rel-path>         Repo-relative SOPS secret file (default: secrets/hsiq.yaml)
@@ -108,6 +111,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --bootloader)
       BOOTLOADER="${2:-}"
+      BOOTLOADER_SET=1
       shift 2
       ;;
     --swap-size)
@@ -133,6 +137,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-yubikey)
       NO_YUBIKEY=1
+      shift
+      ;;
+    --secure-boot)
+      SECURE_BOOT=1
       shift
       ;;
     --enable-backup)
@@ -186,7 +194,13 @@ done
 [[ -n "${TARGET}" ]] || die "--target is required (e.g. root@nixos-installer.local)"
 [[ -n "${DISK}" ]] || die "--disk is required (e.g. /dev/nvme0n1)"
 
-validate_bootstrap_options "${HOST}" "${FS}" "${BOOTLOADER}" "${GPU}"
+if [[ ${SECURE_BOOT} -eq 1 && ${BOOTLOADER_SET} -eq 0 ]]; then
+  BOOTLOADER="systemd-boot"
+elif [[ -z "${BOOTLOADER}" ]]; then
+  BOOTLOADER="${DEFAULT_BOOTLOADER}"
+fi
+
+validate_bootstrap_options "${HOST}" "${FS}" "${BOOTLOADER}" "${GPU}" "${SECURE_BOOT}"
 
 for cmd in git nix ssh; do
   command -v "${cmd}" >/dev/null 2>&1 || die "Required command not found: ${cmd}"
@@ -268,7 +282,8 @@ if [[ ! -f "${HOST_DIR}/default.nix" ]]; then
     "${ENABLE_BACKUP}" \
     "${BACKUP_REPO}" \
     "${SOPS_FILE}" \
-    "${TAILSCALE_ENABLED}"
+    "${TAILSCALE_ENABLED}" \
+    "${SECURE_BOOT}"
 
   if [[ ! -f "${HOST_DIR}/hardware-configuration.nix" ]]; then
     printf '{ ... }: { }\n' > "${HOST_DIR}/hardware-configuration.nix"
@@ -291,7 +306,7 @@ echo "  Filesystem:  ${FS}"
 echo "  Bootloader:  ${BOOTLOADER}"
 echo "  Swap size:   ${SWAP_SIZE}"
 echo "  Encryption:  $([[ ${ENCRYPT} -eq 1 ]] && echo "LUKS2 (root + random-key swap)" || echo "none")"
-echo "  Profile:     laptop=$([[ ${LAPTOP} -eq 1 ]] && echo "yes" || echo "no"), gpu=${GPU}, yubikey=$([[ ${NO_YUBIKEY} -eq 1 ]] && echo "no" || echo "yes")"
+echo "  Profile:     laptop=$([[ ${LAPTOP} -eq 1 ]] && echo "yes" || echo "no"), gpu=${GPU}, yubikey=$([[ ${NO_YUBIKEY} -eq 1 ]] && echo "no" || echo "yes"), secure-boot=$([[ ${SECURE_BOOT} -eq 1 ]] && echo "lanzaboote (auto-provision)" || echo "no")"
 echo "  Backups:     $([[ ${ENABLE_BACKUP} -eq 1 ]] && echo "enabled (${BACKUP_REPO})" || echo "disabled")"
 echo "  Tailscale:   $([[ ${TAILSCALE_ENABLED} -eq 1 ]] && echo "auto-join on first boot" || echo "manual")"
 echo "  Local repo:  ${REPO_PATH}"
@@ -380,4 +395,5 @@ Next steps on '${HOST}':
 $([[ -n "${AGE_KEY_FILE}" ]] && echo "  3. Fix ownership of injected age key if needed:  sudo chown -R ${PRIMARY_USER}:users /home/${PRIMARY_USER}/.config/sops" || true)
 $([[ ${TAILSCALE_ENABLED} -eq 1 ]] && echo "  4. Verify Tailscale auto-join:  tailscale status (then remove /var/lib/tailscale/authkey)" || echo "  4. Authenticate Tailscale:  sudo tailscale up")
 $([[ ${GIT_COMMIT} -eq 1 && ${SCAFFOLDED} -eq 1 ]] && echo "  5. Push your committed host config:  git push" || echo "  5. Review and commit hosts/${HOST}/:  git status && git commit -m \"Add ${HOST} host\"")
+$([[ ${SECURE_BOOT} -eq 1 ]] && echo "  6. Secure Boot: ensure UEFI is in Setup Mode, reboot once to auto-enroll keys, verify with 'sudo sbctl status', then remove 'autoProvision = true;' from hosts/${HOST}/default.nix and rebuild." || true)
 EOF
