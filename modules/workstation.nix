@@ -213,7 +213,10 @@ in
           settings.cue = true;
         };
         services = {
-          login.u2f.enable = true;
+          # Require password at initial login (SDDM includes `login`) so
+          # pam_kwallet5 receives it and unlocks kdewallet automatically.
+          login.u2f.enable = false;
+          sddm.u2f.enable = false;
           sudo.u2f.enable = true;
           kde.u2f.enable = true;
           polkit-1.u2f.enable = true;
