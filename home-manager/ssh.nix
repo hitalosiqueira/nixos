@@ -1,13 +1,21 @@
 {
-
   services.ssh-agent.enable = true;
 
-  programs.ssh.settings = {
-    github = {
-      addKeysToAgent = "yes";
-      hostname = "github.com";
-      user = "git";
-      identityFile = "~/.ssh/id_ed25519";
+  programs.ssh = {
+    enable = true;
+    enableDefaultConfig = false;
+
+    settings = {
+      "*" = {
+        hashKnownHosts = true;
+        identitiesOnly = true;
+        addKeysToAgent = "4h";
+      };
+      github = {
+        hostname = "github.com";
+        user = "git";
+        identityFile = "~/.ssh/id_ed25519";
+      };
     };
   };
 }

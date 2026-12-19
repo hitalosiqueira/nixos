@@ -5,8 +5,10 @@ in
   programs.git = {
     enable = true;
     settings = {
-      user.name = identity.fullName;
-      user.email = identity.email;
+      user = {
+        name = identity.fullName;
+        email = identity.email;
+      };
       alias = {
         br = "branch";
         ci = "commit";
@@ -14,16 +16,10 @@ in
         di = "diff";
         st = "status";
       };
-      extraConfig = {
-        init = {
-          defaultBranch = "main";
-        };
-        commit.verbose = true;
-        pull.rebase = true;
-        merge = {
-          conflictStyle = "zdiff3";
-        };
-      };
+      init.defaultBranch = "main";
+      commit.verbose = true;
+      pull.rebase = true;
+      merge.conflictStyle = "zdiff3";
     };
   };
 }

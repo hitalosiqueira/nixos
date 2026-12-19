@@ -1,26 +1,25 @@
 # NixOS Configuration
 
-Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, Plasma Manager, and `sops-nix`.
+Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed with Nix Flakes, Home Manager, NixVim, and Plasma Manager.
 
 ## Hosts
 
-- **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM/U2F/udev security, and Avahi mDNS client trusting the local CA.
-- **`vault`** — Headless LAN server running Vaultwarden behind Caddy (`https://vault.local`), published via Avahi mDNS, with automated local-CA TLS certificate generation/renewal (`sops-nix`), weekly SQLite backups, and key-only SSH.
+- **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
+- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, weekly SQLite backups, and Tailscale-only key-only SSH.
 
 ## Features
 
 - **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, and vim-style tiling/navigation shortcuts. Caps Lock is remapped to Ctrl.
 - **Security & Hardware Keys**:
-  - YubiKey authentication via PAM U2F (`login` and `sudo`) and Yubico challenge-response.
+  - YubiKey authentication via PAM U2F (`login` and `sudo`) with touch cue.
   - GnuPG agent with SSH support and `pcscd`.
   - Automatic session lock via `udev` when the YubiKey is removed.
-  - Encrypted secrets managed with `sops-nix` and `age`.
-- **Self-Hosted LAN Vaultwarden (`vault`)**:
-  - Vaultwarden (`127.0.0.1:8222`, signups disabled, WebSockets enabled, backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.local` via Caddy.
-  - Discovered over the local network via Avahi mDNS (`vault.local`).
-  - Automated TLS certificate generation and weekly renewal (`generate-vault-cert.service` / `.timer`) signed by a local CA trusted across hosts in `modules/common.nix`.
+- **Self-Hosted Tailscale Vaultwarden (`vault`)**:
+  - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints disabled, WebSockets enabled, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
+  - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
+  - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
 - **Terminal & Shell (`hsiq`)**:
-  - **Zsh** (default shell) with `zplug`, Powerlevel10k, `zsh-autosuggestions`, and automatic attachment to the `main` tmux session.
+  - **Zsh** (default shell) with Nix-pinned Powerlevel10k, `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Kitty** and **Tmux** styled with Catppuccin Mocha, vi copy mode, and seamless `vim-tmux-navigator` pane switching.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
@@ -32,16 +31,12 @@ Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed wit
 ```text
 .
 ├── flake.nix                       # Flake inputs, NixOS hosts (`hsiq`, `vault`), and dev shells (`go`)
-├── .sops.yaml                      # SOPS age recipient rules
-├── secrets/
-│   ├── secrets.yaml                # SOPS-encrypted secrets (`ca-key`)
-│   └── certs/ca.crt                # Local CA certificate trusted by all hosts
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
-│   ├── common.nix                  # Shared Nix settings, timezone, base user/packages, local CA trust, Avahi client, Tailscale
-│   ├── remote-access.nix           # Shared Avahi mDNS publishing and key-only OpenSSH config (`vault`, `installer`)
-│   └── vaultwarden.nix             # Vaultwarden, Caddy, sops-nix ca-key, TLS cert gen & renewal
+│   ├── common.nix                  # Shared Nix settings, timezone, base user/packages, Avahi client, Tailscale
+│   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
+│   └── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
 ├── hosts/
 │   ├── hsiq/
 │   │   ├── default.nix             # Workstation config (Plasma 6, YubiKey, audio, packages)
@@ -49,7 +44,7 @@ Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed wit
 │   ├── installer/
 │   │   └── default.nix             # Custom minimal installer ISO with SSH key & Avahi
 │   └── vault/
-│       ├── default.nix             # Headless Vaultwarden server (Avahi, SSH, Vaultwarden)
+│       ├── default.nix             # Headless Vaultwarden server (Tailscale-only SSH & Vaultwarden)
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
@@ -76,15 +71,15 @@ Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed wit
 ### Rebuild & Switch (`hsiq`)
 
 ```bash
-sudo nixos-rebuild switch --flake ~/nixos#hsiq
+nixos-rebuild switch --sudo --flake ~/nixos#hsiq
 # or via Zsh alias:
 update
 ```
 
-### Deploy `vault` Over SSH
+### Deploy `vault` Over SSH (Tailscale)
 
 ```bash
-nixos-rebuild switch --flake ~/nixos#vault --target-host hsiq@vault.local --use-remote-sudo
+nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 ```
 
 ### Bootstrap a New `vault` Server (`nixos-anywhere` + `disko`)
@@ -94,24 +89,14 @@ nixos-rebuild switch --flake ~/nixos#vault --target-host hsiq@vault.local --use-
    nix build ~/nixos#installer-iso
    sudo dd if=result/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync
    ```
-2. Pre-generate the server's SSH host key, register its `age` public key in `.sops.yaml`, and re-encrypt secrets:
-   ```bash
-   temp=$(mktemp -d)
-   install -d -m755 "$temp/etc/ssh"
-   ssh-keygen -t ed25519 -N "" -f "$temp/etc/ssh/ssh_host_ed25519_key"
-   ssh-to-age < "$temp/etc/ssh/ssh_host_ed25519_key.pub"
-   # add `&vault <age-public-key>` to .sops.yaml, then:
-   sops updatekeys secrets/secrets.yaml
-   ```
-3. Run `nixos-anywhere` (partitions `/dev/nvme0n1` with `disko`, installs NixOS, injects the SSH host key, and updates `hosts/vault/hardware-configuration.nix`):
+2. Run `nixos-anywhere` (partitions `/dev/nvme0n1` with `disko`, installs NixOS, and updates `hosts/vault/hardware-configuration.nix`):
    ```bash
    nix run github:nix-community/nixos-anywhere -- \
      --flake ~/nixos#vault \
-     --extra-files "$temp" \
      --generate-hardware-config nixos-generate-config ./hosts/vault/hardware-configuration.nix \
      --target-host root@<vault-live-ip>
-   rm -rf "$temp"
    ```
+3. Authenticate the new server on Tailscale (`sudo tailscale up`) with MagicDNS and HTTPS Certificates enabled in the Tailscale Admin Console.
 
 ### Install Standalone NixVim Per-User (Linux & macOS)
 
@@ -152,14 +137,6 @@ Enter the Go development shell (`go`, `gopls`, `delve`):
 nix develop ~/nixos#go
 # or via Zsh alias:
 ngo
-```
-
-### Managing Secrets
-
-Secrets are encrypted with `sops` using `age` keys defined in `.sops.yaml`:
-
-```bash
-sops secrets/secrets.yaml
 ```
 
 ## Keybindings Reference

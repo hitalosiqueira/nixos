@@ -46,17 +46,13 @@
     enableSSHSupport = true;
   };
   security.pam = {
-    u2f.enable = true;
-    services = {
-      login.u2fAuth = true;
-      sudo.u2fAuth = true;
-    };
-    yubico = {
+    u2f = {
       enable = true;
-      debug = true;
-      control = "sufficient";
-      mode = "challenge-response";
-      id = [ "36010506" ];
+      settings.cue = true;
+    };
+    services = {
+      login.u2f.enable = true;
+      sudo.u2f.enable = true;
     };
   };
   services.pcscd.enable = true;

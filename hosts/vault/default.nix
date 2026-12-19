@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 let
   identity = import ../../lib/identity.nix;
 in
@@ -20,11 +20,22 @@ in
 
   networking.hostName = "vault";
 
-  security.sudo.wheelNeedsPassword = false;
-  nix.settings.trusted-users = [
-    "root"
-    "@wheel"
+  services.avahi = {
+    openFirewall = false;
+    publish.enable = false;
+  };
+
+  services.openssh = {
+    openFirewall = false;
+    settings.AllowUsers = [ identity.username ];
+  };
+
+  networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
+    22
   ];
+
+  security.sudo.wheelNeedsPassword = false;
+  nix.settings.trusted-users = [ "@wheel" ];
 
   users.users.${identity.username}.openssh.authorizedKeys.keys = identity.sshKeys;
 
