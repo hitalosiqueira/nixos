@@ -3,6 +3,9 @@
   programs.brave = {
     enable = true;
     package = pkgs.brave;
+    commandLineArgs = [
+      "--ozone-platform-hint=auto"
+    ];
     nativeMessagingHosts = [
       pkgs.kdePackages.plasma-browser-integration
     ];

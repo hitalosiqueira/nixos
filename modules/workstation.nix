@@ -251,25 +251,78 @@ in
       };
       services.desktopManager.plasma6.enable = true;
 
+      # Use native Wayland for Chromium/Brave and Electron apps on Wayland sessions.
+      environment.sessionVariables = {
+        NIXOS_OZONE_WL = "1";
+      };
+
       # Declarative system fonts and fontconfig defaults (Nerd Fonts for terminal/editor icons).
       fonts = {
         packages = with pkgs; [
           inter
+          roboto
+          liberation_ttf
           noto-fonts
+          noto-fonts-cjk-sans
           noto-fonts-color-emoji
           nerd-fonts.jetbrains-mono
           nerd-fonts.meslo-lg
         ];
-        fontconfig.defaultFonts = {
-          sansSerif = [
-            "Inter"
-            "Noto Sans"
-          ];
-          monospace = [
-            "JetBrainsMono Nerd Font"
-            "MesloLGS Nerd Font"
-          ];
-          emoji = [ "Noto Color Emoji" ];
+        fontconfig = {
+          antialias = true;
+          hinting = {
+            enable = true;
+            style = "slight";
+            autohint = false;
+          };
+          subpixel = {
+            rgba = "rgb";
+            lcdfilter = "default";
+          };
+          defaultFonts = {
+            sansSerif = [
+              "Inter"
+              "Noto Sans"
+            ];
+            serif = [
+              "Noto Serif"
+            ];
+            monospace = [
+              "JetBrainsMono Nerd Font"
+              "MesloLGS Nerd Font"
+            ];
+            emoji = [ "Noto Color Emoji" ];
+          };
+          localConf = ''
+            <?xml version="1.0"?>
+            <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+            <fontconfig>
+              <match target="pattern">
+                <test qual="any" name="family"><string>Segoe UI</string></test>
+                <edit name="family" mode="assign" binding="same"><string>Inter</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>Helvetica Neue</string></test>
+                <edit name="family" mode="assign" binding="same"><string>Inter</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>SF Pro Text</string></test>
+                <edit name="family" mode="assign" binding="same"><string>Inter</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>SF Pro Display</string></test>
+                <edit name="family" mode="assign" binding="same"><string>Inter</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>-apple-system</string></test>
+                <edit name="family" mode="assign" binding="same"><string>Inter</string></edit>
+              </match>
+              <match target="pattern">
+                <test qual="any" name="family"><string>BlinkMacSystemFont</string></test>
+                <edit name="family" mode="assign" binding="same"><string>Inter</string></edit>
+              </match>
+            </fontconfig>
+          '';
         };
       };
 
