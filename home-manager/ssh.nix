@@ -14,7 +14,7 @@ in
         identitiesOnly = true;
         addKeysToAgent = "4h";
       };
-      github = {
+      "github github.com" = {
         hostname = "github.com";
         user = "git";
         identityFile = [
