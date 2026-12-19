@@ -57,8 +57,9 @@ Multi-host declarative NixOS (`26.05`, `x86_64-linux`) configuration managed wit
     ├── shell.nix                   # Zsh, Powerlevel10k, aliases, tmux autostart
     ├── ssh.nix                     # SSH agent and GitHub host config
     ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator)
-    └── nixvim/                     # Modular NixVim setup
-        ├── default.nix             # Core editor options, theme, plugins
+    └── nixvim/                     # Modular NixVim setup (exported as homeModules.nixvim & packages.<system>.nixvim)
+        ├── default.nix             # Opt-in Home Manager module (myNixvim.enable)
+        ├── config.nix              # Shared NixVim config (options, theme, plugins, extraPackages)
         ├── autocmds.nix            # LSP format on save
         ├── completions.nix         # nvim-cmp & LuaSnip mappings
         ├── keymaps.nix             # Leader, LSP, Telescope, tmux & test keymaps
@@ -108,6 +109,31 @@ nixos-rebuild switch --flake ~/nixos#vault --target-host hsiq@vault.local --use-
      --target-host root@<vault-live-ip>
    rm -rf "$temp"
    ```
+
+### Install Standalone NixVim Per-User (Linux & macOS)
+
+Install Neovim with this NixVim config into your user profile without modifying a shared flake or colliding with an existing Home Manager generation:
+
+```bash
+# Try without installing:
+nix run github:hitalosiqueira/nixos#nixvim
+
+# Install per-user (supports x86_64-linux, aarch64-linux, x86_64-darwin, aarch64-darwin):
+nix profile add github:hitalosiqueira/nixos#nixvim
+
+# Upgrade later:
+nix profile upgrade nixvim
+```
+
+Alternatively, import the opt-in Home Manager module in a personal flake:
+
+```nix
+inputs.hsiq-nixos.url = "github:hitalosiqueira/nixos";
+
+# In your Home Manager configuration:
+imports = [ inputs.hsiq-nixos.homeModules.nixvim ];
+myNixvim.enable = true;
+```
 
 ### Update Flake Inputs
 

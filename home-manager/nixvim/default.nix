@@ -1,89 +1,35 @@
+{ nixvim, nixpkgs }:
 {
-  pkgs,
-  inputs,
+  config,
+  lib,
   ...
 }:
+let
+  cfg = config.myNixvim;
+in
 {
   imports = [
-    ./autocmds.nix
-    ./completions.nix
-    ./keymaps.nix
-    ./lsp.nix
-    ./treesitter.nix
-    ./vim-test.nix
-    inputs.nixvim.homeModules.nixvim
+    nixvim.homeModules.nixvim
   ];
 
-  home.packages = with pkgs; [
-    nixfmt
-    ripgrep
-    fd
-  ];
+  options.myNixvim = {
+    enable = lib.mkEnableOption "NixVim configuration";
 
-  programs.nixvim = {
-    enable = true;
-    defaultEditor = true;
+    defaultEditor = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Set NixVim as the default EDITOR and VISUAL.";
+    };
+  };
 
-    nixpkgs.source = inputs.nixpkgs;
-
-    colorschemes = {
-      catppuccin = {
+  config = lib.mkIf cfg.enable {
+    programs.nixvim = lib.mkMerge [
+      {
         enable = true;
-        autoLoad = true;
-        settings = {
-          transparent_background = true;
-        };
-      };
-    };
-
-    plugins = {
-      commentary.enable = true;
-      fidget.enable = true;
-      fugitive.enable = true;
-      tmux-navigator.enable = true;
-      gitsigns = {
-        enable = true;
-        settings = {
-          current_line_blame = true;
-        };
-      };
-      nvim-surround.enable = true;
-      telescope.enable = true;
-      undotree.enable = true;
-      web-devicons.enable = true;
-      which-key.enable = true;
-    };
-
-    opts = {
-      relativenumber = true;
-      incsearch = true;
-      swapfile = false;
-      backup = false;
-      wrap = false;
-      smartindent = true;
-      tabstop = 2;
-      softtabstop = 2;
-      shiftwidth = 2;
-      expandtab = true;
-      hlsearch = false;
-      termguicolors = true;
-      background = "dark";
-      signcolumn = "yes";
-      scrolloff = 8;
-      colorcolumn = "80";
-      undofile = true;
-    };
-
-    extraConfigLua = ''
-      vim.opt.undodir = os.getenv("HOME") .. "/.vim/undodir"
-    '';
-
-    extraPlugins = with pkgs.vimPlugins; [
-      vim-gnupg
-      vim-repeat
-      vim-rhubarb
-      vim-unimpaired
-      mini-icons
+        defaultEditor = lib.mkDefault cfg.defaultEditor;
+        nixpkgs.source = lib.mkDefault nixpkgs;
+      }
+      (import ./config.nix)
     ];
   };
 }

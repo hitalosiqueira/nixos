@@ -40,9 +40,21 @@
     }@inputs:
     let
       system = "x86_64-linux";
+      supportedSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "x86_64-darwin"
+        "aarch64-darwin"
+      ];
+      forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       pkgs = import nixpkgs { inherit system; };
     in
     {
+      homeModules.nixvim = import ./home-manager/nixvim {
+        inherit (inputs) nixvim nixpkgs;
+      };
+
+      nixvimModules.default = ./home-manager/nixvim/config.nix;
       nixosConfigurations = {
         hsiq = nixpkgs.lib.nixosSystem {
           specialArgs = { inherit inputs; };
@@ -76,10 +88,23 @@
         ];
       };
 
-      packages.${system}.installer-iso =
-        (nixpkgs.lib.nixosSystem {
-          inherit system;
-          modules = [ ./hosts/installer ];
-        }).config.system.build.isoImage;
+      packages = forAllSystems (
+        sys:
+        {
+          nixvim = inputs.nixvim.legacyPackages.${sys}.makeNixvimWithModule {
+            module = [
+              { nixpkgs.source = nixpkgs; }
+              ./home-manager/nixvim/config.nix
+            ];
+          };
+        }
+        // nixpkgs.lib.optionalAttrs (sys == system) {
+          installer-iso =
+            (nixpkgs.lib.nixosSystem {
+              inherit system;
+              modules = [ ./hosts/installer ];
+            }).config.system.build.isoImage;
+        }
+      );
     };
 }

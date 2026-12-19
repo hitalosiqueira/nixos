@@ -1,11 +1,12 @@
 {
+  inputs,
   pkgs,
   ...
 }:
 
 {
   imports = [
-    ./nixvim
+    inputs.self.homeModules.nixvim
     ./kitty.nix
     ./shell.nix
     ./git.nix
@@ -36,6 +37,9 @@
     yubioath-flutter
     brave
     inter
+    nixfmt
+    ripgrep
+    fd
     google-antigravity-cli # comando: agy
     # google-antigravity # app base
     # google-antigravity-ide # IDE
@@ -94,6 +98,8 @@
 
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
+
+  myNixvim.enable = true;
 
   plasma = {
     enable = true;

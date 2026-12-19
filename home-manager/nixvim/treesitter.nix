@@ -1,5 +1,5 @@
 {
-  programs.nixvim.plugins = {
+  plugins = {
     treesitter = {
       enable = true;
       settings.highlight.enable = true;
@@ -9,5 +9,4 @@
     };
     treesitter-context.enable = true;
   };
-
 }
