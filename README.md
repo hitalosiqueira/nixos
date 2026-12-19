@@ -9,11 +9,12 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 ## Features
 
-- **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, and vim-style tiling/navigation shortcuts. Caps Lock is remapped to Ctrl.
+- **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM` on Wayland) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, vim-style tiling/navigation shortcuts, and declarative system fonts (`Inter`, `Noto`, `Noto Color Emoji`, and `JetBrainsMono`/`MesloLG` Nerd Fonts). Caps Lock is remapped to Ctrl.
 - **Security & Hardware Keys**:
   - YubiKey authentication via PAM U2F (`login`, `sudo`, `kde` lock screen, and `polkit-1`) with touch cue.
   - GnuPG agent (`pcscd`) for GPG operations, and OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`) for SSH keys.
   - Automatic session lock via `udev` when the YubiKey is removed.
+  - UEFI Secure Boot (`lanzaboote`, capped at 10 generations) with `security.tpm2` userspace support and `nftables` firewall across all hosts.
 - **Self-Hosted Tailscale Vaultwarden (`vault`)**:
   - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints disabled, WebSockets enabled, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
@@ -39,21 +40,23 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── .envrc                          # Automatic direnv activation for the default NixOS dev shell
 ├── .githooks/
 │   └── pre-commit                  # Local staged-file lint, formatting & SOPS encryption check (auto-enabled by devShell)
-├── .github/workflows/
-│   ├── ci.yml                      # GitHub Actions CI (flake checks + host/package evaluation + vault VM test)
-│   └── flake-update.yml            # Weekly scheduled flake.lock update PR workflow (with vault VM test)
+├── .github/
+│   ├── dependabot.yml              # Weekly automated GitHub Actions version updates
+│   └── workflows/
+│       ├── ci.yml                  # GitHub Actions CI (gitleaks + flake checks + dynamic host/package eval + VM tests)
+│       └── flake-update.yml        # Weekly scheduled flake.lock update PR workflow (with VM tests)
 ├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
 ├── flake.nix                       # Flake inputs, NixOS hosts, formatter, checks, and dev shells (`go`)
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
-│   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, sysctl hardening, DNS-over-TLS, nvd diff, Avahi, Tailscale
+│   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, nftables, sysctl hardening, DNS-over-TLS, nvd diff, Avahi, Tailscale
 │   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy.sh alert module (`vault`, `hsiq`)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
-│   ├── vaultwarden.nix             # Vaultwarden, Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 + Home Manager + YubiKey + fwupd + earlyoom + rootless Podman + lanzaboote Secure Boot profile
+│   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
+│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland) + fonts + Home Manager + YubiKey + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 profile
 │   └── workstation-backup.nix      # Opt-in sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/

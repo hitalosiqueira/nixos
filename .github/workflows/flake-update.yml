@@ -34,10 +34,10 @@ jobs:
       - name: Verify updated flake (checks, evaluations & VM tests)
         run: |
           nix flake check
-          nix eval --raw .#nixosConfigurations.hsiq.config.system.build.toplevel.drvPath
-          echo ""
-          nix eval --raw .#nixosConfigurations.vault.config.system.build.toplevel.drvPath
-          echo ""
+          for host in $(nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]'); do
+            nix eval --raw ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath"
+            echo ""
+          done
           nix eval --raw .#packages.x86_64-linux.installer-iso.drvPath
           echo ""
           nix eval --raw .#packages.x86_64-linux.nixvim.drvPath

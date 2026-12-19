@@ -36,7 +36,32 @@ in
       };
     };
 
-    systemd.services.backup-vaultwarden.serviceConfig.UMask = "0077";
+    systemd.services.backup-vaultwarden.serviceConfig = {
+      UMask = "0077";
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      PrivateDevices = true;
+      PrivateNetwork = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectControlGroups = true;
+      ProtectClock = true;
+      ProtectHostname = true;
+      ProtectKernelLogs = true;
+      RestrictNamespaces = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      LockPersonality = true;
+      MemoryDenyWriteExecute = true;
+      SystemCallArchitectures = "native";
+      CapabilityBoundingSet = "";
+      ReadWritePaths = [
+        "/var/lib/vaultwarden"
+        config.services.vaultwarden.backupDir
+      ];
+    };
 
     services.caddy = {
       enable = true;

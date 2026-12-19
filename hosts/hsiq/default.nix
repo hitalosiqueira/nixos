@@ -18,6 +18,7 @@
   workstation = {
     laptop.enable = true;
     gpu = "amd";
+    secureBoot.enable = true;
   };
 
   # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix.

@@ -56,7 +56,10 @@ pkgs.testers.runNixOSTest {
     assert "127.0.0.1:8222" in listen, f"Expected Vaultwarden on 127.0.0.1:8222, got: {listen}"
     assert "0.0.0.0:8222" not in listen, f"Vaultwarden should not bind 0.0.0.0: {listen}"
 
-    # 2. Local Vaultwarden backup runs and enforces UMask 0077
+    # 2. Local Vaultwarden backup runs under strict sandboxing and enforces UMask 0077
+    backup_unit = vault.succeed("systemctl show backup-vaultwarden.service -p PrivateNetwork -p ProtectSystem")
+    assert "PrivateNetwork=yes" in backup_unit, backup_unit
+    assert "ProtectSystem=strict" in backup_unit, backup_unit
     vault.succeed("systemctl start backup-vaultwarden.service")
     vault.succeed("test -f /var/backup/vaultwarden/db.sqlite3")
     mode = vault.succeed("stat -c '%a' /var/backup/vaultwarden/db.sqlite3").strip()
@@ -87,9 +90,11 @@ pkgs.testers.runNixOSTest {
     sshd_cfg = vault.succeed("cat /etc/ssh/sshd_config")
     assert "PasswordAuthentication no" in sshd_cfg, sshd_cfg
     assert "PermitRootLogin no" in sshd_cfg, sshd_cfg
-    fw = vault.succeed("iptables -S nixos-fw")
-    assert "-i tailscale0 -p tcp -m tcp --dport 22 -j nixos-fw-accept" in fw, fw
-    assert "-i tailscale0 -p tcp -m tcp --dport 443 -j nixos-fw-accept" in fw, fw
+    fw = vault.succeed("nft list table inet nixos-fw")
+    ts_rules = [line for line in fw.splitlines() if 'iifname "tailscale0"' in line and "accept" in line]
+    ts_blob = "\n".join(ts_rules)
+    assert "22" in ts_blob, f"Expected Tailscale SSH port 22 in nftables rules:\n{fw}"
+    assert "443" in ts_blob, f"Expected Tailscale HTTPS port 443 in nftables rules:\n{fw}"
 
     # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2)
     assert vault.succeed("sysctl -n net.ipv4.tcp_syncookies").strip() == "1"

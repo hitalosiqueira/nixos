@@ -27,7 +27,6 @@ in
     librepods
     yubioath-flutter
     brave
-    inter
     nixfmt
     ripgrep
     fd

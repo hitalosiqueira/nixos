@@ -26,6 +26,7 @@ in
   time.timeZone = "Europe/Lisbon";
 
   networking.networkmanager.enable = lib.mkDefault true;
+  networking.nftables.enable = lib.mkDefault true;
 
   users.users.${identity.username} = {
     isNormalUser = true;
@@ -51,14 +52,18 @@ in
   services.resolved = {
     enable = lib.mkDefault true;
     settings.Resolve = {
+      DNS = [
+        "1.1.1.1#cloudflare-dns.com"
+        "9.9.9.9#dns.quad9.net"
+      ];
+      FallbackDNS = [
+        "1.0.0.1#cloudflare-dns.com"
+        "149.112.112.112#dns.quad9.net"
+      ];
       DNSOverTLS = "opportunistic";
-      DNSSEC = "allow-downgrade";
+      DNSSEC = "false";
       MulticastDNS = "false";
       LLMNR = "false";
-      FallbackDNS = [
-        "9.9.9.9#dns.quad9.net"
-        "1.1.1.1#cloudflare-dns.com"
-      ];
     };
   };
 

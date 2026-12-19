@@ -101,8 +101,33 @@ in
       services.xserver.enable = true;
 
       # Enable the KDE Plasma Desktop Environment.
-      services.displayManager.sddm.enable = true;
+      services.displayManager.sddm = {
+        enable = true;
+        wayland.enable = lib.mkDefault true;
+      };
       services.desktopManager.plasma6.enable = true;
+
+      # Declarative system fonts and fontconfig defaults (Nerd Fonts for terminal/editor icons).
+      fonts = {
+        packages = with pkgs; [
+          inter
+          noto-fonts
+          noto-fonts-color-emoji
+          nerd-fonts.jetbrains-mono
+          nerd-fonts.meslo-lg
+        ];
+        fontconfig.defaultFonts = {
+          sansSerif = [
+            "Inter"
+            "Noto Sans"
+          ];
+          monospace = [
+            "JetBrainsMono Nerd Font"
+            "MesloLGS Nerd Font"
+          ];
+          emoji = [ "Noto Color Emoji" ];
+        };
+      };
 
       # Configure keymap in X11
       services.xserver.xkb = {
@@ -212,7 +237,14 @@ in
       boot.lanzaboote = {
         enable = true;
         pkiBundle = "/var/lib/sbctl";
+        configurationLimit = lib.mkDefault 10;
       };
+      security.tpm2 = {
+        enable = true;
+        pkcs11.enable = true;
+        tctiEnvironment.enable = true;
+      };
+      users.users.${identity.username}.extraGroups = [ "tss" ];
     })
 
     (lib.mkIf (cfg.gpu == "intel") {
