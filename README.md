@@ -16,7 +16,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Security & Hardware Keys**:
   - YubiKey authentication via PAM U2F (`sudo`, `kde` lock screen, and `polkit-1`) with touch cue; password at initial login/SDDM so `pam_kwallet5` unlocks automatically.
   - YubiKey FIDO2 SSH (`ed25519-sk`) and hardware Git commit signing (preferring `~/.ssh/id_ed25519_sk` with software `id_ed25519` fallback), OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`), and GnuPG agent (`pcscd`).
-  - Physical port & kernel hardening: automatic session lock via `udev` on YubiKey removal, Thunderbolt device authorization (`boltd`), opt-in `USBGuard` (enabled on `hsiq`: allows boot-time devices, USB hubs, and YubiKey while blocking newly inserted unknown USB devices), `security.protectKernelImage`, and `kernel.sysrq = 0`.
+  - Physical port & kernel hardening: automatic session lock via `udev` on YubiKey removal, Thunderbolt device authorization (`boltd`), opt-in `USBGuard` (enabled on `hsiq`: allows boot-time devices, single-interface & multi-TT USB hubs, and YubiKey while blocking newly inserted unknown USB devices), `security.protectKernelImage`, and `kernel.sysrq = 0`.
   - UEFI Secure Boot (`lanzaboote`, capped at 10 generations, `systemd-boot` editor disabled) with `security.tpm2` userspace support and `nftables` firewall across all hosts.
 - **Self-Hosted Tailscale Vaultwarden (`vault`)**:
   - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
@@ -32,8 +32,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
   - Tailscale-only `Deskflow` KVM & clipboard sharing (`tailscale0:24800`), declarative `steamdeck` SSH host config, and off-site encrypted Restic backups of `~/Sync/steamdeck` via `hsiq` with zero credentials on the Deck.
 - **Android / Pixel 9 Pro XL Integration (`hsiq`)**:
-  - KDE Connect (`workstation.kdeconnect.enable`) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops.
-  - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring, Android 11+ wireless ADB pairing/connect, `push`/`pull`, screenshots, and status.
+  - KDE Connect (`workstation.kdeconnect.enable`) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops (works on LAN and over Tailscale via `Add devices by IP`).
+  - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring (with Avahi mDNS `_adb-tls-connect._tcp` auto-discovery for Android's randomized wireless debugging port), ADB pairing/connect, `push`/`pull`, screenshots, and status.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_deck`, `_displays`, `_phone`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
@@ -379,6 +379,23 @@ myNixvim.enable = true;
    - **Files**: `deck mount` / `deck umount` (`~/Mounts/steamdeck` via `sshfs`) or `deck push <files> [dst]` / `deck pull <src> [dst]`.
    - **Exit Node (`vault`)**: Once `vault` is deployed, run `ssh hsiq@vault 'sudo tailscale set --advertise-exit-node'` and approve it in the Tailscale Admin Console. Then toggle `deck vpn on` / `deck vpn off` on hotel/public Wi-Fi.
    - **Vaultwarden**: Open `https://vault.tail04b7a1.ts.net` in the Deck browser or point the Bitwarden Flatpak at your self-hosted server URL.
+
+### Android / Pixel 9 Pro XL Integration
+
+1. **KDE Connect (notifications, clipboard, battery, file drops)**:
+   - Install **KDE Connect** on your phone and pair from the Plasma system tray on home Wi-Fi.
+   - For pairing/reconnecting over **Tailscale** (since Tailscale does not forward UDP broadcast discovery), open **⋮ → Add devices by IP** in the Android KDE Connect app and add `hsiq`'s Tailscale IP (`100.69.146.0`), then pull down to refresh.
+2. **Wireless ADB & `phone mirror` (`scrcpy`)**:
+   - Enable **Settings → System → Developer options → Wireless debugging**, tap **Pair device with pairing code**, and run once on `hsiq`:
+     ```bash
+     phone pair <host:port> <6-digit-code>
+     ```
+   - Connect and mirror anytime with zero manual port lookup (`phone connect` and `phone mirror` auto-discover Android's randomized wireless debugging port on LAN via Avahi mDNS `_adb-tls-connect._tcp`, falling back to `~/.config/phone/adb-target`):
+     ```bash
+     phone connect
+     phone status
+     phone mirror    # or Vicinae (Meta+D -> "Mirror Pixel 9 Pro XL")
+     ```
 
 ### Update Flake Inputs
 

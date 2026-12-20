@@ -78,7 +78,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check UEFI Secure Boot status | `sudo sbctl status` / `sudo sbctl verify` |
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
-| Mirror / manage Android (`pixel-9-pro-xl`) | `phone mirror` (or Vicinae → `Mirror Pixel 9 Pro XL`), `phone pair <ip:port>`, `phone connect`, `phone status`, `phone push`/`pull`, `phone screenshot`, plus KDE Connect tray |
+| Mirror / manage Android (`pixel-9-pro-xl`) | `phone mirror` (or Vicinae → `Mirror Pixel 9 Pro XL`), `phone pair <ip:port> <code>`, `phone connect` (Avahi mDNS auto-discovery), `phone status`, `phone push`/`pull`, `phone screenshot`, plus KDE Connect (Tailscale IP: `100.69.146.0`) |
 
 ## Steam Deck (SteamOS)
 
