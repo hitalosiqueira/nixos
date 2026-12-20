@@ -392,9 +392,9 @@ myNixvim.enable = true;
      ```
    - Connect and mirror anytime with zero manual port lookup (`phone connect` and `phone mirror` auto-discover Android's randomized wireless debugging port on LAN via Avahi mDNS `_adb-tls-connect._tcp`, falling back to `~/.config/phone/adb-target`):
      ```bash
-     phone connect
+     phone connect                # auto-discovers LAN mDNS (or --tailscale [port] away from home)
      phone status
-     phone mirror    # or Vicinae (Meta+D -> "Mirror Pixel 9 Pro XL")
+     phone mirror                 # or Vicinae (Meta+D -> "Mirror Pixel 9 Pro XL"); supports --tailscale
      ```
 
 ### Update Flake Inputs

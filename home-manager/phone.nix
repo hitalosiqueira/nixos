@@ -25,11 +25,12 @@ let
       Manage and mirror your Android phone (Pixel 9 Pro XL) from hsiq.
 
       Commands:
-        mirror [--usb|--wifi] [--screen-off] [--no-audio] [scrcpy args...]
-                            Mirror phone screen via scrcpy (auto USB or saved wireless ADB)
+        mirror [--usb|--wifi|--tailscale] [--screen-off] [--no-audio] [scrcpy args...]
+                            Mirror phone screen via scrcpy (auto USB, LAN mDNS, saved, or Tailscale)
         pair <host:port> [code]
                             Pair Android 11+ Wireless Debugging (Settings -> Developer Options)
-        connect [host:port] Connect wireless ADB (saves/reuses ~/.config/phone/adb-target)
+        connect [--tailscale] [host:port | port]
+                            Connect wireless ADB (auto-discovers LAN mDNS; --tailscale uses Tailscale IP)
         disconnect          Disconnect all wireless ADB sessions
         status              Show ADB devices, battery, Android version, and Tailscale status
         push <src...> [dst] Copy files to phone via adb push (default dst: /sdcard/Download/)
@@ -48,21 +49,88 @@ let
           | awk -F';' '$1=="=" && $3=="IPv4" && $8!="" && $9!="" { print $8 ":" $9; exit }' || true
       }
 
+      resolve_tailscale_ip() {
+        tailscale ip -4 "$PHONE_TS_HOST" 2>/dev/null | head -n 1 || true
+      }
+
+      saved_port() {
+        if [[ -r "$PHONE_TARGET_FILE" ]]; then
+          local saved
+          saved="$(tr -d '[:space:]' < "$PHONE_TARGET_FILE")"
+          if [[ "$saved" == *:* ]]; then
+            printf '%s\n' "''${saved##*:}"
+          fi
+        fi
+      }
+
+      connect_target() {
+        local target="$1"
+        local out=""
+        out="$(adb connect "$target" 2>&1 || true)"
+        printf '%s\n' "$out"
+        [[ "$out" == *"connected to"* || "$out" == *"already connected"* ]]
+      }
+
       ensure_wifi_connected() {
-        if adb devices | awk 'NR>1 && $2=="device" && $1 ~ /:/ { found=1 } END { exit !found }'; then
+        local force_ts="''${1:-0}"
+        if [[ "$force_ts" -eq 0 ]] && adb devices | awk 'NR>1 && $2=="device" && $1 ~ /:/ { found=1 } END { exit !found }'; then
           return 0
         fi
+
         local target=""
-        target="$(discover_wifi_target)"
-        if [[ -z "$target" && -r "$PHONE_TARGET_FILE" ]]; then
-          target="$(tr -d '[:space:]' < "$PHONE_TARGET_FILE")"
+        if [[ "$force_ts" -eq 1 ]]; then
+          local ts_ip port
+          ts_ip="$(resolve_tailscale_ip)"
+          port="$(saved_port)"
+          if [[ -z "$port" ]]; then
+            local lan_t
+            lan_t="$(discover_wifi_target)"
+            [[ "$lan_t" == *:* ]] && port="''${lan_t##*:}"
+          fi
+          if [[ -n "$ts_ip" && -n "$port" ]]; then
+            target="''${ts_ip}:''${port}"
+            echo "==> Connecting wireless ADB over Tailscale ($target)..."
+            if connect_target "$target" >/dev/null; then
+              mkdir -p "$PHONE_CONFIG_DIR"
+              printf '%s\n' "$target" > "$PHONE_TARGET_FILE"
+              return 0
+            fi
+          fi
+          return 1
         fi
+
+        target="$(discover_wifi_target)"
         if [[ -n "$target" ]]; then
-          mkdir -p "$PHONE_CONFIG_DIR"
-          printf '%s\n' "$target" > "$PHONE_TARGET_FILE"
-          echo "==> Connecting wireless ADB ($target)..."
-          adb connect "$target" >/dev/null
-          return 0
+          echo "==> Connecting wireless ADB via mDNS ($target)..."
+          if connect_target "$target" >/dev/null; then
+            mkdir -p "$PHONE_CONFIG_DIR"
+            printf '%s\n' "$target" > "$PHONE_TARGET_FILE"
+            return 0
+          fi
+        fi
+
+        if [[ -r "$PHONE_TARGET_FILE" ]]; then
+          target="$(tr -d '[:space:]' < "$PHONE_TARGET_FILE")"
+          if [[ -n "$target" ]]; then
+            echo "==> Connecting wireless ADB ($target)..."
+            if connect_target "$target" >/dev/null; then
+              return 0
+            fi
+          fi
+        fi
+
+        # Final fallback: try Tailscale IP with last known port.
+        local ts_ip port
+        ts_ip="$(resolve_tailscale_ip)"
+        port="$(saved_port)"
+        if [[ -n "$ts_ip" && -n "$port" ]]; then
+          target="''${ts_ip}:''${port}"
+          echo "==> Falling back to Tailscale wireless ADB ($target)..."
+          if connect_target "$target" >/dev/null; then
+            mkdir -p "$PHONE_CONFIG_DIR"
+            printf '%s\n' "$target" > "$PHONE_TARGET_FILE"
+            return 0
+          fi
         fi
         return 1
       }
@@ -75,10 +143,11 @@ let
           case "$1" in
             --usb) mode="usb"; shift ;;
             --wifi) mode="wifi"; shift ;;
+            --tailscale) mode="tailscale"; shift ;;
             --screen-off) scrcpy_args+=(--turn-screen-off); shift ;;
             --no-audio) scrcpy_args+=(--no-audio); shift ;;
             -h|--help)
-              echo "Usage: phone mirror [--usb|--wifi] [--screen-off] [--no-audio] [scrcpy args...]"
+              echo "Usage: phone mirror [--usb|--wifi|--tailscale] [--screen-off] [--no-audio] [scrcpy args...]"
               return 0
               ;;
             --)
@@ -95,9 +164,15 @@ let
 
         if [[ "$mode" == "usb" ]]; then
           exec scrcpy --select-usb "''${scrcpy_args[@]}"
+        elif [[ "$mode" == "tailscale" ]]; then
+          ensure_wifi_connected 1 || {
+            echo "Error: could not connect over Tailscale. Run 'phone connect --tailscale <port>' first." >&2
+            return 1
+          }
+          exec scrcpy --select-tcpip "''${scrcpy_args[@]}"
         elif [[ "$mode" == "wifi" ]]; then
-          ensure_wifi_connected || {
-            echo "Error: no wireless ADB target saved. Run 'phone connect <host:port>' first." >&2
+          ensure_wifi_connected 0 || {
+            echo "Error: no wireless ADB target found. Run 'phone connect <host:port>' first." >&2
             return 1
           }
           exec scrcpy --select-tcpip "''${scrcpy_args[@]}"
@@ -105,12 +180,12 @@ let
           if has_usb_device; then
             echo "==> USB device detected; launching scrcpy over USB..."
             exec scrcpy --select-usb "''${scrcpy_args[@]}"
-          elif ensure_wifi_connected; then
+          elif ensure_wifi_connected 0; then
             echo "==> Launching scrcpy over wireless ADB..."
             exec scrcpy --select-tcpip "''${scrcpy_args[@]}"
           else
-            echo "Error: no USB device detected and no wireless ADB target saved." >&2
-            echo "Connect via USB or run: phone pair <ip:port> && phone connect <ip:port>" >&2
+            echo "Error: no USB device detected and no wireless ADB target reachable." >&2
+            echo "Connect via USB or run: phone pair <ip:port> && phone connect [ip:port]" >&2
             return 1
           fi
         fi
@@ -129,20 +204,62 @@ let
       }
 
       cmd_connect() {
-        local target="''${1:-}"
-        if [[ -z "$target" ]]; then
-          target="$(discover_wifi_target)"
+        local use_ts=0
+        local arg=""
+        while [[ $# -gt 0 ]]; do
+          case "$1" in
+            --tailscale) use_ts=1; shift ;;
+            -h|--help)
+              echo "Usage: phone connect [--tailscale] [host:port | port]"
+              return 0
+              ;;
+            *)
+              arg="$1"
+              shift
+              ;;
+          esac
+        done
+
+        local target=""
+        if [[ "$use_ts" -eq 1 ]]; then
+          local ts_ip port=""
+          ts_ip="$(resolve_tailscale_ip)"
+          if [[ -z "$ts_ip" ]]; then
+            echo "Error: could not resolve Tailscale IP for $PHONE_TS_HOST" >&2
+            return 1
+          fi
+          if [[ -n "$arg" ]]; then
+            port="''${arg##*:}"
+          else
+            port="$(saved_port)"
+            if [[ -z "$port" ]]; then
+              local lan_t
+              lan_t="$(discover_wifi_target)"
+              [[ "$lan_t" == *:* ]] && port="''${lan_t##*:}"
+            fi
+          fi
+          if [[ -z "$port" ]]; then
+            echo "Usage: phone connect --tailscale <port> (no saved port yet)" >&2
+            return 1
+          fi
+          target="''${ts_ip}:''${port}"
+        else
+          target="$arg"
+          if [[ -z "$target" ]]; then
+            target="$(discover_wifi_target)"
+          fi
+          if [[ -z "$target" && -r "$PHONE_TARGET_FILE" ]]; then
+            target="$(tr -d '[:space:]' < "$PHONE_TARGET_FILE")"
+          fi
+          if [[ -z "$target" ]]; then
+            echo "Usage: phone connect [--tailscale] [host:port | port]" >&2
+            return 1
+          fi
         fi
-        if [[ -z "$target" && -r "$PHONE_TARGET_FILE" ]]; then
-          target="$(tr -d '[:space:]' < "$PHONE_TARGET_FILE")"
-        fi
-        if [[ -z "$target" ]]; then
-          echo "Usage: phone connect [host:port] (auto-discovers via mDNS when omitted)" >&2
-          return 1
-        fi
+
         mkdir -p "$PHONE_CONFIG_DIR"
         printf '%s\n' "$target" > "$PHONE_TARGET_FILE"
-        adb connect "$target"
+        connect_target "$target"
       }
 
       cmd_status() {
@@ -263,8 +380,12 @@ in
         _arguments \
           '--usb[Force USB connection]' \
           '--wifi[Force wireless ADB connection]' \
+          '--tailscale[Force wireless ADB over Tailscale]' \
           '--screen-off[Turn phone screen off while mirroring]' \
           '--no-audio[Disable audio forwarding]'
+        ;;
+      connect)
+        _arguments '--tailscale[Connect via pixel-9-pro-xl Tailscale IP]'
         ;;
       push|screenshot)
         _files

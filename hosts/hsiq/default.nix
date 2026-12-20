@@ -32,6 +32,8 @@
         allow id 046d:082d serial "C2E6BB2F" name "HD Pro Webcam C920" hash "/duk6IU1brElu3t2Hpxe2oDL6Hjn7owNKQVaR3b1C94="
         # USB Gigabit Ethernet adapter
         allow id 0bda:8153 serial "001000001" name "USB 10/100/1000 LAN" hash "qb5A7R6+svxH1alJ+c+XZg4dENXo7XXGejhaYFiRkRE="
+        # Google Pixel 9 Pro XL (serial-pinned across MTP/PTP/ADB USB modes)
+        allow id 18d1:* serial "48191FDAS001CQ"
       '';
     };
   };
