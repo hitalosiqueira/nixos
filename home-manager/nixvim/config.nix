@@ -5,6 +5,8 @@
       extraPackages = with pkgs; [
         nixfmt
         shfmt
+        prettierd
+        prettier
         ripgrep
         fd
       ];
@@ -28,19 +30,42 @@
               timeout_ms = 2000;
               lsp_format = "fallback";
             };
-            formatters_by_ft = {
-              nix = [ "nixfmt" ];
-              python = [ "ruff_format" ];
-              go = [ "gofmt" ];
-              rust = [ "rustfmt" ];
-              sh = [ "shfmt" ];
-              bash = [ "shfmt" ];
-            };
+            formatters_by_ft =
+              let
+                prettier = {
+                  __unkeyed-1 = "prettierd";
+                  __unkeyed-2 = "prettier";
+                  stop_after_first = true;
+                };
+              in
+              {
+                nix = [ "nixfmt" ];
+                python = [ "ruff_format" ];
+                go = [ "gofmt" ];
+                rust = [ "rustfmt" ];
+                sh = [ "shfmt" ];
+                bash = [ "shfmt" ];
+                javascript = prettier;
+                javascriptreact = prettier;
+                typescript = prettier;
+                typescriptreact = prettier;
+                json = prettier;
+                jsonc = prettier;
+                yaml = prettier;
+                markdown = prettier;
+                css = prettier;
+                html = prettier;
+              };
           };
         };
         diffview.enable = true;
         fidget.enable = true;
+        flash.enable = true;
         fugitive.enable = true;
+        indent-blankline = {
+          enable = true;
+          settings.scope.enabled = true;
+        };
         oil = {
           enable = true;
           settings = {
@@ -48,6 +73,7 @@
             view_options.show_hidden = true;
           };
         };
+        todo-comments.enable = true;
         trouble.enable = true;
         tmux-navigator.enable = true;
         gitsigns = {

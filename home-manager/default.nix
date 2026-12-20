@@ -12,6 +12,7 @@ in
     inputs.nix-index-database.homeModules.nix-index
     ./brave.nix
     ./kitty.nix
+    ./mpv.nix
     ./shell.nix
     ./git.nix
     ./tmux.nix
@@ -36,9 +37,13 @@ in
     ripgrep
     fd
     jq
-    gh
     duf
     dust
+    lazydocker
+    xh
+    doggo
+    mtr
+    ffmpeg
     deploy-rs
     google-antigravity-cli # comando: agy
   ];

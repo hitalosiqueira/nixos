@@ -144,5 +144,12 @@ pkgs.testers.runNixOSTest {
     assert "Long_Life" in udev_rules, udev_rules
     bat_help = hsiq.succeed("battery-mode --help")
     assert "conservation" in bat_help, bat_help
+
+    # 11. GameMode & driverless SANE airscan scanning
+    user_groups = hsiq.succeed("id -nG hsiq").split()
+    for group in ["gamemode", "scanner", "lp"]:
+        assert group in user_groups, f"Expected hsiq in group {group}, got {user_groups}"
+    hsiq.succeed("command -v gamemoderun")
+    hsiq.succeed("test -r /etc/sane-config/airscan.conf && grep -q airscan /etc/sane-config/dll.d/airscan")
   '';
 }

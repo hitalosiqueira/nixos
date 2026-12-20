@@ -305,6 +305,9 @@
               export HOME
               nvim --headless \
                 "+lua assert(vim.g.mapleader == ' ', 'mapleader not loaded')" \
+                "+lua assert(pcall(require, 'flash'), 'flash.nvim failed to load')" \
+                "+lua assert(pcall(require, 'todo-comments'), 'todo-comments.nvim failed to load')" \
+                "+lua assert(pcall(require, 'ibl'), 'indent-blankline.nvim failed to load')" \
                 "+lua assert(vim.v.errmsg == ''', 'vim errmsg: ' .. vim.v.errmsg)" \
                 +qa
               touch $out
@@ -339,6 +342,7 @@
               syshealth --help | grep -q -- '--all'
               battery-mode --help | grep -q 'conservation'
               deck --help | grep -q 'stream'
+              deck stream --help | grep -q -- '--no-gamemode'
               phone --help | grep -q 'webcam'
               touch $out
             '';

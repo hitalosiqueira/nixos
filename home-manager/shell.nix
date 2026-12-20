@@ -386,6 +386,9 @@ in
           fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
         '')
         ''
+          if [[ -S "''${XDG_RUNTIME_DIR:-/run/user/$UID}/podman/podman.sock" ]]; then
+            export DOCKER_HOST="unix://''${XDG_RUNTIME_DIR:-/run/user/$UID}/podman/podman.sock"
+          fi
           [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
           if command -v tmux >/dev/null 2>&1; then
             [[ -z "$TMUX" && -t 0 && -z "$INSIDE_EMACS" && "''${TERM_PROGRAM:-}" != "vscode" ]] && exec tmux new-session -A -s main

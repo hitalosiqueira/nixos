@@ -474,7 +474,12 @@ in
 
       # Enable I2C for DDC/CI hardware brightness control on external monitors via PowerDevil.
       hardware.i2c.enable = lib.mkDefault true;
-      users.users.${identity.username}.extraGroups = [ "i2c" ];
+      users.users.${identity.username}.extraGroups = [
+        "i2c"
+        "scanner"
+        "lp"
+        "gamemode"
+      ];
 
       # Use native Wayland for Chromium/Brave and Electron apps on Wayland sessions.
       environment.sessionVariables = {
@@ -562,8 +567,22 @@ in
       programs.zsh.enable = true;
       users.defaultUserShell = pkgs.zsh;
 
-      # Enable CUPS to print documents.
-      services.printing.enable = true;
+      # Enable CUPS printing (with Gutenprint drivers) and driverless eSCL/WSD scanning.
+      services.printing = {
+        enable = true;
+        drivers = [ pkgs.gutenprint ];
+      };
+
+      hardware.sane = {
+        enable = lib.mkDefault true;
+        extraBackends = [ pkgs.sane-airscan ];
+      };
+
+      # Enable GameMode for local gaming and streaming performance tuning.
+      programs.gamemode = {
+        enable = lib.mkDefault true;
+        settings.general.renice = 10;
+      };
 
       # Enable LVFS firmware updates.
       services.fwupd.enable = true;
@@ -771,6 +790,8 @@ in
           dates = "weekly";
         };
       };
+
+      systemd.user.sockets.podman.wantedBy = [ "sockets.target" ];
 
       environment.systemPackages = [ pkgs.podman-compose ];
     })

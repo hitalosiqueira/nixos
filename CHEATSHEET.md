@@ -18,7 +18,9 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `nix flake init -t ~/nixos#<lang>` | Scaffold a new `go`/`python`/`node`/`rust` project (`flake.nix`, `.envrc`, `.gitignore`) |
 | `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
 | `y` | Launch Yazi TUI file manager (changes shell directory on exit) |
-| `lazygit` | Launch declarative Catppuccin Mocha TUI Git client (with `delta` pager) |
+| `lazygit` / `lazydocker` | Launch Catppuccin Mocha Git TUI (`delta` pager) / container TUI (rootless Podman via `DOCKER_HOST`) |
+| `xh` / `doggo` / `mtr` / `ffmpeg` | Modern HTTP client, DNS lookup, network traceroute, and media CLI tools |
+| `mpv` / `gamemoderun <cmd>` | Wayland hardware-accelerated video player (`uosc`, `thumbfast`, `mpris`) / GameMode performance wrapper |
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
 | `Ctrl + R` / `Up` | Search local-only Atuin shell history (space-prefixed & secret commands are omitted) |
 | `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS check, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
@@ -64,13 +66,14 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `<leader>sf` / `<leader>sw` | NixVim | Telescope find files / live grep |
 | `<leader>sb` / `<leader>so` | NixVim | Telescope open buffers / recent files |
 | `<leader>a` | NixVim | Grep word under cursor |
-| `<leader>sh` / `<leader>sc` | NixVim | Telescope help tags / commands |
+| `<leader>sh` / `<leader>sc` / `<leader>st` | NixVim | Telescope help tags / commands / TODO comments |
 | `gd` / `gD` / `gi` / `gr` | NixVim | LSP definition / declaration / implementation / references |
 | `K` / `<leader>k` | NixVim | LSP hover / signature help |
 | `<leader>ca` / `<leader>rn` | NixVim | LSP code action / symbol rename |
 | `[d` / `]d` | NixVim | Previous / next diagnostic |
 | `-` | NixVim | Open parent directory file explorer (`oil.nvim`) |
-| `<leader>xx` / `<leader>xd` | NixVim | Toggle workspace / buffer diagnostics (`trouble.nvim`) |
+| `<leader>xx` / `<leader>xd` / `<leader>xt` | NixVim | Toggle workspace / buffer diagnostics / TODOs (`trouble.nvim`) |
+| `<leader>j` / `<leader>J` | NixVim | Flash jump / Flash Treesitter selection (`flash.nvim`) |
 | `<leader>gd` / `<leader>gh` | NixVim | Open Git diffview / file Git history (`diffview.nvim`) |
 | `<leader>f` | NixVim | Format buffer (`conform.nvim` with LSP fallback; also runs on save) |
 | `<leader>tt` / `<leader>tf` | NixVim | Run nearest test / current test file |
@@ -98,7 +101,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | :--- | :--- |
 | SSH into Steam Deck (Tailscale, key-only) | `ssh steamdeck` |
 | Provision or upgrade Steam Deck | `nix run ~/nixos#steamdeck-setup -- steamdeck` (`--harden-ssh`, `--upgrade`, `--skip-flatpaks`, `--skip-harvest`, `--skip-cli`) |
-| One-command game stream (auto LAN/Tailscale + auto-stop) | `deck stream` (or Vicinae → `Stream Steam Deck`; flags: `--lan`, `--tailscale`, `--gui`, `--no-stop`) |
+| One-command game stream (auto LAN/Tailscale + GameMode + auto-stop) | `deck stream` (or Vicinae → `Stream Steam Deck`; flags: `--lan`, `--tailscale`, `--gui`, `--no-stop`, `--no-gamemode`) |
 | Manual Sunshine control on Deck | `stream-on` / `stream-off` / `stream-status` |
 | Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`) |
 | Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair` |

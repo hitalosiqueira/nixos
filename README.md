@@ -39,12 +39,12 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring (with Avahi mDNS `_adb-tls-connect._tcp` auto-discovery and `--tailscale` fallback), `phone webcam` (`v4l2loopback` at `/dev/video10`, `"Pixel Webcam"` via `workstation.phoneWebcam.enable`), ADB pairing/connect, `push`/`pull`, screenshots, and status, plus `~/Sync/pixel` covered by Syncthing and Restic backups.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_phone`, `_syshealth`), and automatic attachment to the `main` tmux session.
-  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, declarative `lazygit` (Catppuccin Mocha + `delta` pager), `gh`, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `duf`, `dust`, `shfmt`, and `btop`.
+  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, global `.gitignore`, declarative `gh` (SSH protocol), declarative `lazygit` (Catppuccin Mocha + `delta` pager), `lazydocker` (wired to rootless Podman's user socket via `DOCKER_HOST`), `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `xh`, `doggo`, `mtr`, `duf`, `dust`, `shfmt`, `ffmpeg`, and `btop`.
   - **Unified Catppuccin Mocha** across `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding & 10k scrollback), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`, plus `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, `delta`, and `lazygit`.
 - **Editor (NixVim)**:
-  - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics panel), `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
+  - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with `nixfmt`, `ruff_format`, `gofmt`, `rustfmt`, `shfmt`, `prettierd`/`prettier`, and LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics & TODO panel), `todo-comments.nvim` (highlighted `TODO`/`FIXME` with Telescope & Trouble search), `flash.nvim` (fast jump & Treesitter selection via `<leader>j`/`<leader>J`), `indent-blankline.nvim`, `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
-- **Applications & Tooling**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
+- **Applications, Media & Hardware QoL**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Wayland hardware-accelerated `mpv` (`uosc`, `thumbfast`, `mpris` Plasma media controls, default video MIME handler), `programs.gamemode`, CUPS (`gutenprint`) + driverless `sane-airscan` scanning, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
 
@@ -101,8 +101,9 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
     ├── brave.nix                   # Declarative Brave extensions, Plasma browser integration & XDG MIME defaults
     ├── default.nix                 # User packages, nh, NixVim & Plasma options
-    ├── git.nix                     # Git identity, YubiKey SSH signing, aliases, rebase, zdiff3, delta & declarative lazygit (Catppuccin Mocha)
+    ├── git.nix                     # Git identity, global ignores, YubiKey SSH signing, aliases, rebase, zdiff3, delta, declarative gh & lazygit (Catppuccin Mocha)
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
+    ├── mpv.nix                     # Wayland hardware-accelerated mpv (uosc, thumbfast, mpris) & video XDG MIME defaults
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
     ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror & v4l2loopback webcam, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
@@ -400,7 +401,7 @@ myNixvim.enable = true;
    ```
 5. **Stream Steam Deck → `hsiq` (one command or Vicinae `Stream Steam Deck`)**:
    - First time only: run `stream-on`, tunnel Sunshine UI (`ssh -L 47990:127.0.0.1:47990 steamdeck` → `https://127.0.0.1:47990`), and pair Moonlight on `hsiq` with `steamdeck.local` (and `steamdeck` for remote streaming).
-   - Daily use: run `deck stream` (or launch **Stream Steam Deck** in Vicinae). It starts Sunshine, auto-selects `steamdeck.local` on LAN (native 1500 MTU) or `steamdeck` over Tailscale, launches Moonlight, and stops Sunshine automatically on exit.
+   - Daily use: run `deck stream` (or launch **Stream Steam Deck** in Vicinae). It starts Sunshine, auto-selects `steamdeck.local` on LAN (native 1500 MTU) or `steamdeck` over Tailscale, launches Moonlight under `gamemoderun` (pass `--no-gamemode` to disable), and stops Sunshine automatically on exit.
    - Tip: disable **Enable Wifi Power Management** in Steam Deck **Settings → System → Developer Mode → Developer** to prevent Wi-Fi stutter spikes.
 6. **Deskflow KVM, File Access & Exit Node**:
    - **Keyboard/Mouse/Clipboard**: Launch **Deskflow** on `hsiq` (server, allowed on `tailscale0:24800` only) and on the Deck in Desktop Mode (client → `hsiq:24800`).
@@ -502,13 +503,14 @@ direnv allow
 | --- | --- |
 | `<leader>sf` / `<leader>sw` | Telescope find files / live grep |
 | `<leader>sb` / `<leader>so` | Telescope buffers / recent files |
-| `<leader>sh` / `<leader>sc` / `<leader>a` | Telescope help / commands / grep word under cursor |
+| `<leader>sh` / `<leader>sc` / `<leader>a` / `<leader>st` | Telescope help / commands / grep word under cursor / TODO comments |
 | `gd` / `gD` / `gi` / `gr` | LSP definition / declaration / implementation / references |
 | `K` / `<leader>k` | LSP hover / signature help |
 | `<leader>ca` / `<leader>rn` | LSP code action / rename |
 | `[d` / `]d` | Previous / next diagnostic |
 | `-` | Open parent directory file explorer (`oil.nvim`) |
-| `<leader>xx` / `<leader>xd` | Toggle workspace / buffer diagnostics (`trouble.nvim`) |
+| `<leader>xx` / `<leader>xd` / `<leader>xt` | Toggle workspace / buffer diagnostics / TODOs (`trouble.nvim`) |
+| `<leader>j` / `<leader>J` | Flash jump / Flash Treesitter selection (`flash.nvim`) |
 | `<leader>gd` / `<leader>gh` | Open Git diffview / file Git history (`diffview.nvim`) |
 | `<leader>f` | Format buffer (`conform.nvim` with LSP fallback; also runs on save) |
 | `<leader>tt` / `<leader>tf` / `<leader>ts` / `<leader>tr` | Run nearest / file / suite / last test |

@@ -32,9 +32,9 @@ let
       Manage and interact with your Steam Deck from hsiq.
 
       Commands:
-        stream [app] [--lan|--tailscale] [--gui] [--no-stop]
-                            Start Sunshine on Deck, launch Moonlight (auto LAN vs Tailscale),
-                            and stop Sunshine automatically on exit (default app: Desktop)
+        stream [app] [--lan|--tailscale] [--gui] [--no-stop] [--no-gamemode]
+                            Start Sunshine on Deck, launch Moonlight (auto LAN vs Tailscale,
+                            under GameMode when available), and stop Sunshine on exit (default app: Desktop)
         status              Show Steam Deck health (OS, battery, storage, services, DNS, Flatpaks)
         sync-pair           Auto-pair Syncthing between hsiq and Steam Deck (Tailscale-only)
         harvest             Trigger immediate Ludusavi save + screenshot harvest on Deck
@@ -58,6 +58,7 @@ let
         local force_mode=""
         local gui_only=0
         local auto_stop=1
+        local use_gamemode=1
 
         while [[ $# -gt 0 ]]; do
           case "$1" in
@@ -65,8 +66,9 @@ let
             --tailscale) force_mode="tailscale"; shift ;;
             --gui) gui_only=1; shift ;;
             --no-stop) auto_stop=0; shift ;;
+            --no-gamemode) use_gamemode=0; shift ;;
             -h|--help)
-              echo "Usage: deck stream [app] [--lan|--tailscale] [--gui] [--no-stop]"
+              echo "Usage: deck stream [app] [--lan|--tailscale] [--gui] [--no-stop] [--no-gamemode]"
               return 0
               ;;
             -*)
@@ -118,12 +120,17 @@ let
           echo "Warning: Sunshine did not report port 47989 ready within 10s; launching Moonlight anyway." >&2
         fi
 
+        local -a moonlight_cmd=(moonlight)
+        if [[ "$use_gamemode" -eq 1 ]] && command -v gamemoderun >/dev/null 2>&1; then
+          moonlight_cmd=(gamemoderun moonlight)
+        fi
+
         if [[ "$gui_only" -eq 1 ]]; then
           echo "==> Launching Moonlight GUI..."
-          moonlight
+          "''${moonlight_cmd[@]}"
         else
           echo "==> Launching Moonlight -> $stream_host ($app)..."
-          moonlight stream "$stream_host" "$app"
+          "''${moonlight_cmd[@]}" stream "$stream_host" "$app"
         fi
       }
 
@@ -487,7 +494,8 @@ in
           '--lan[Force LAN streaming via steamdeck.local]' \
           '--tailscale[Force streaming over Tailscale]' \
           '--gui[Open Moonlight GUI instead of direct stream]' \
-          '--no-stop[Keep Sunshine running after Moonlight exits]'
+          '--no-stop[Keep Sunshine running after Moonlight exits]' \
+          '--no-gamemode[Launch Moonlight without GameMode]'
         ;;
       mode)
         local -a modes

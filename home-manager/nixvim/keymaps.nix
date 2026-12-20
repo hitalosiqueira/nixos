@@ -44,6 +44,31 @@
       options.desc = "Buffer diagnostics (Trouble)";
     }
     {
+      action = ":Trouble todo toggle<cr>";
+      key = "<leader>xt";
+      options.desc = "TODO comments (Trouble)";
+    }
+    {
+      action.__raw = "function() require('flash').jump() end";
+      key = "<leader>j";
+      mode = [
+        "n"
+        "x"
+        "o"
+      ];
+      options.desc = "Flash jump";
+    }
+    {
+      action.__raw = "function() require('flash').treesitter() end";
+      key = "<leader>J";
+      mode = [
+        "n"
+        "x"
+        "o"
+      ];
+      options.desc = "Flash Treesitter";
+    }
+    {
       action = ":DiffviewOpen<cr>";
       key = "<leader>gd";
       options.desc = "Open Git diffview";
@@ -132,6 +157,11 @@
       action = ":Telescope commands<cr>";
       key = "<leader>sc";
       options.desc = "Search commands";
+    }
+    {
+      action = ":TodoTelescope<cr>";
+      key = "<leader>st";
+      options.desc = "Search TODO comments";
     }
     {
       action = "<C-u>zz";

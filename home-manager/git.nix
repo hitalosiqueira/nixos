@@ -5,6 +5,16 @@ in
   programs = {
     git = {
       enable = true;
+      ignores = [
+        "*~"
+        "*.swp"
+        "*.swo"
+        ".DS_Store"
+        ".direnv/"
+        ".envrc.local"
+        "result"
+        "result-*"
+      ];
       signing = {
         format = "ssh";
         key = "~/.ssh/id_ed25519_sk.pub";
@@ -44,6 +54,15 @@ in
         navigate = true;
         side-by-side = true;
         syntax-theme = "Catppuccin Mocha";
+      };
+    };
+
+    gh = {
+      enable = true;
+      gitCredentialHelper.enable = false;
+      settings = {
+        git_protocol = "ssh";
+        prompt = "enabled";
       };
     };
 
