@@ -29,7 +29,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
-  - **Unified Catppuccin Mocha** across `kitty`, `tmux` (vi copy mode + `vim-tmux-navigator`), `bat`, `btop`, `fzf`, `yazi`, and `delta`.
+  - **Unified Catppuccin Mocha** across `kitty`, `tmux` (vi copy mode + `vim-tmux-navigator`), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, and `delta`.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
@@ -86,10 +86,11 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── git.nix                     # Git identity, YubiKey SSH signing, aliases, rebase & zdiff3 defaults
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
-    ├── plasma.nix                  # KDE Plasma 6 keybindings, KRunner, KWin workspace rules, autostart & kscreenlocker
+    ├── plasma.nix                  # KDE Plasma 6 keybindings, KWin workspace rules, autostart & kscreenlocker
     ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, aliases & tmux autostart
     ├── ssh.nix                     # SSH agent and GitHub/vault host config (YubiKey ed25519-sk + fallback)
     ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator)
+    ├── vicinae.nix                 # Vicinae Qt6/Wayland launcher daemon (Catppuccin Mocha, layer-shell)
     └── nixvim/                     # Modular NixVim setup (exported as homeModules.nixvim & packages.<system>.nixvim)
         ├── default.nix             # Opt-in Home Manager module (myNixvim.enable)
         ├── config.nix              # Shared NixVim config (options, theme, plugins, extraPackages)
