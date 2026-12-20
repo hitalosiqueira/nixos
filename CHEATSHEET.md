@@ -10,6 +10,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
 | `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
 | `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
+| `note <cmd>` (`ni`, `np`, `nl`, `nd`, `ns`, `notes`) | Obsidian vault (`~/Sync/notes`) quick-capture, search & Syncthing sync (`idea [--quick]`, `project`, `learn`, `daily [text]`, `inbox`, `search`, `open`, `sync-pair vault\|pixel <id>`, `sync-status`; Zsh tab-completed) |
 | `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
 | `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; `--all` checks `hsiq`, `vault`, Steam Deck, and Pixel) |
 | `battery-mode [status\|conservation\|full]` | Inspect or toggle laptop battery conservation mode (~80% `Long_Life` vs 100% `Standard`; `sudo` to change, Zsh tab-completed) |
@@ -28,7 +29,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 
 ## KDE Plasma 6 (`hsiq`)
 
-- **Auto-placed workspaces**: `kitty` (`tmux`) on **1**, `Brave` on **2**, `Kate` on **3** (on demand), `Spotify` on **10 (`0`)**.
+- **Auto-placed workspaces**: `kitty` (`tmux`) on **1**, `Brave` on **2**, `Kate` on **3** (on demand), `Obsidian` on **4** (on demand), `Spotify` on **10 (`0`)**.
 - **Multi-monitor & wallpapers**: Per-monitor bottom panels (screen-filtered taskbars + minimal `local.workspace.indicator` number badge on primary), docked clamshell lid-close support, automatic SDDM KWin output sync, DDC/CI external monitor brightness, static laptop screen (`eDP-*` stays pinned on Space `0` when an external monitor is active; workspaces `1–9` switch on the external monitor), Night Light (`20:00`–`07:00`, `4000K`), and randomized 30m desktop + lockscreen wallpaper rotation (`plasma-workspace-wallpapers`, `cosmic-wallpapers`, `pop-wallpapers`, `gnome-backgrounds`, plus `~/Pictures/wallpapers`).
 - **Modifier**: `Caps Lock` is remapped to `Ctrl`.
 
@@ -68,6 +69,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `<leader>sb` / `<leader>so` | NixVim | Telescope open buffers / recent files |
 | `<leader>a` | NixVim | Grep word under cursor |
 | `<leader>sh` / `<leader>sc` / `<leader>st` | NixVim | Telescope help tags / commands / TODO comments |
+| `<leader>oo` / `<leader>os` / `<leader>on` | NixVim | Obsidian quick switch / search vault / new note (`~/Sync/notes`) |
+| `<leader>od` / `<leader>ob` / `<leader>ot` | NixVim | Obsidian today's daily note / backlinks / insert template |
 | `gd` / `gD` / `gi` / `gr` | NixVim | LSP definition / declaration / implementation / references |
 | `K` / `<leader>k` | NixVim | LSP hover / signature help |
 | `<leader>ca` / `<leader>rn` | NixVim | LSP code action / symbol rename |
@@ -92,7 +95,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
 | Noise-canceling microphone (PipeWire RNNoise) | Select **Noise Canceling Microphone** in KDE Plasma Audio Settings or browser/call apps (0% idle CPU) |
 | Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
-| Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`100.69.146.0`) |
+| Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`kdeconnect-sync-peers` auto-registers Tailscale peer IPs; add `100.69.146.0` on Android for bidirectional wake) |
 | Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |
 
 ## Steam Deck (SteamOS)

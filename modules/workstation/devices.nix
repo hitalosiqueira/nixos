@@ -77,6 +77,7 @@ in
         "d ${cfg.syncthing.dataDir} 0750 ${identity.username} users -"
         "d ${cfg.syncthing.dataDir}/steamdeck 0750 ${identity.username} users -"
         "d ${cfg.syncthing.dataDir}/pixel 0750 ${identity.username} users -"
+        "d ${cfg.syncthing.dataDir}/notes 0750 ${identity.username} users -"
       ];
 
       networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {

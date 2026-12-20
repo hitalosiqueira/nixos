@@ -431,6 +431,12 @@ in
         npy = "nix develop ~/nixos#python";
         nnode = "nix develop ~/nixos#node";
         nrust = "nix develop ~/nixos#rust";
+        ni = "note idea";
+        np = "note project";
+        nl = "note learn";
+        nd = "note daily";
+        ns = "note search";
+        notes = "cd ~/Sync/notes";
       };
 
       history = {

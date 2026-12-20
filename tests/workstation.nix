@@ -123,6 +123,7 @@ pkgs.testers.runNixOSTest {
     assert "0.0.0.0:8384" not in ss_out, ss_out
     hsiq.succeed("test -d /home/hsiq/Sync/steamdeck")
     hsiq.succeed("test -d /home/hsiq/Sync/pixel")
+    hsiq.succeed("test -d /home/hsiq/Sync/notes")
 
     nft_rules = hsiq.succeed("nft list table inet nixos-fw")
     ts_rules = "\n".join(line for line in nft_rules.splitlines() if 'iifname "tailscale0"' in line)

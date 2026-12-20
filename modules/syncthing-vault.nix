@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -57,6 +58,12 @@ in
       AllowTcpForwarding = "local";
       PermitOpen = "127.0.0.1:8384";
     };
+
+    environment.systemPackages = [ pkgs.syncthing ];
+
+    systemd.tmpfiles.rules = [
+      "d ${cfg.dataDir}/notes 0750 syncthing syncthing -"
+    ];
 
     networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {
       allowedTCPPorts = [ 22000 ];

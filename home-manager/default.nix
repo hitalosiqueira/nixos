@@ -22,6 +22,8 @@ in
     ./ssh.nix
     ./steamdeck.nix
     ./phone.nix
+    ./kdeconnect.nix
+    ./obsidian.nix
   ];
 
   home.username = identity.username;
@@ -63,6 +65,15 @@ in
 
   myNixvim.enable = true;
 
+  kdeconnect = {
+    enable = true;
+    deviceName = "hsiq";
+    tailscalePeers = [
+      "pixel-9-pro-xl"
+      "steamdeck"
+    ];
+  };
+
   plasma = {
     enable = true;
     terminal = "kitty";
@@ -85,6 +96,11 @@ in
         description = "Kate on workspace 3";
         windowClass = "org.kde.kate";
         workspace = 3;
+      }
+      {
+        description = "Obsidian on workspace 4";
+        windowClass = "obsidian";
+        workspace = 4;
       }
       {
         description = "Spotify on workspace 0";

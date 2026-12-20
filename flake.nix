@@ -328,6 +328,8 @@
             deckPkg = findPkg "deck" hmPackages;
             displaysPkg = findPkg "displays" hmPackages;
             phonePkg = findPkg "phone" hmPackages;
+            notePkg = findPkg "note" hmPackages;
+            kdeconnectSyncPkg = findPkg "kdeconnect-sync-peers" hmPackages;
           in
           pkgs.runCommand "check-cli-scripts"
             {
@@ -338,6 +340,8 @@
                 deckPkg
                 displaysPkg
                 phonePkg
+                notePkg
+                kdeconnectSyncPkg
               ];
             }
             ''
@@ -350,6 +354,11 @@
               deck stream --help | grep -q -- '--no-gamemode'
               displays --help | grep -q 'extend'
               phone --help | grep -q 'webcam'
+              note --help | grep -q 'idea'
+              note --help | grep -q 'learn'
+              note --help | grep -q 'sync-pair'
+              note --help | grep -q 'sync-status'
+              kdeconnect-sync-peers --help | grep -q 'Tailscale'
               touch $out
             '';
 

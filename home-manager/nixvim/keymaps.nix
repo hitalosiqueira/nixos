@@ -164,6 +164,36 @@
       options.desc = "Search TODO comments";
     }
     {
+      action = ":Obsidian quick_switch<cr>";
+      key = "<leader>oo";
+      options.desc = "Obsidian quick switch";
+    }
+    {
+      action = ":Obsidian search<cr>";
+      key = "<leader>os";
+      options.desc = "Obsidian search vault";
+    }
+    {
+      action = ":Obsidian new<cr>";
+      key = "<leader>on";
+      options.desc = "Obsidian new note";
+    }
+    {
+      action = ":Obsidian today<cr>";
+      key = "<leader>od";
+      options.desc = "Obsidian today's daily note";
+    }
+    {
+      action = ":Obsidian backlinks<cr>";
+      key = "<leader>ob";
+      options.desc = "Obsidian backlinks";
+    }
+    {
+      action = ":Obsidian template<cr>";
+      key = "<leader>ot";
+      options.desc = "Obsidian insert template";
+    }
+    {
       action = "<C-u>zz";
       key = "<C-u>";
       options = {

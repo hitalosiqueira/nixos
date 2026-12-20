@@ -55,6 +55,7 @@ in
     extraPaths = [
       "/home/${identity.username}/Sync/steamdeck"
       "/home/${identity.username}/Sync/pixel"
+      "/home/${identity.username}/Sync/notes"
     ];
     freshnessCheck.stampFiles = [
       {

@@ -26,7 +26,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) and monthly automated `restic-vaultwarden-verify` restore-drill timer (with SQLite `PRAGMA integrity_check` and `ntfy.sh` failure alerts) managed via `sops-nix` (`modules/vault-backup.nix`).
   - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `syncthing`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
 - **Workstation Backups & Health (`hsiq`)**:
-  - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`, `~/Sync/pixel`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, monthly automated `restic-workstation-verify` canary restore-drill timer, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
+  - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`, `~/Sync/pixel`, `~/Sync/notes`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, monthly automated `restic-workstation-verify` canary restore-drill timer, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
   - Unified `syshealth` fleet dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--all`) checking local kernel/Secure Boot/swap/battery/services/Syncthing harvest freshness alongside `vault`, Steam Deck, and Pixel status.
   - Hardware battery conservation (`workstation.laptop.batteryConservation.enable`, ~80% `Long_Life` cap via `udev` on Lenovo `BAT0`, with `battery-mode [status|conservation|full]` toggle) and zero-idle-CPU PipeWire `rnnoise` virtual microphone (`"Noise Canceling Microphone"`).
   - `earlyoom` enabled alongside `zramSwap` (with unencrypted disk swap disabled on `hsiq`) to keep the desktop responsive under heavy memory pressure without spilling RAM to unencrypted disk.
@@ -35,10 +35,13 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
   - Tailscale-only `Deskflow` KVM & clipboard sharing (`tailscale0:24800`), declarative `steamdeck` SSH host config, and off-site encrypted Restic backups of `~/Sync/steamdeck` via `hsiq` with zero credentials on the Deck.
 - **Android / Pixel 9 Pro XL Integration (`hsiq`)**:
-  - KDE Connect (`workstation.kdeconnect.enable`, scoped to `tailscale0` on `hsiq` via `tailscaleOnly = true`) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops over Tailscale (`Add devices by IP`).
+  - KDE Connect (`workstation.kdeconnect.enable`, scoped to `tailscale0` on `hsiq` via `tailscaleOnly = true`, with declarative `kdeconnect-sync-peers` in `home-manager/kdeconnect.nix` resolving Tailscale peer IPs into `customDevices` on login & rebuild) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops over Tailscale.
   - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring (with Avahi mDNS `_adb-tls-connect._tcp` auto-discovery and `--tailscale` fallback), `phone webcam` (`v4l2loopback` at `/dev/video10`, `"Pixel Webcam"` via `workstation.phoneWebcam.enable`), ADB pairing/connect, `push`/`pull`, screenshots, and status, plus `~/Sync/pixel` covered by Syncthing and Restic backups.
+- **Knowledge Base & Obsidian Vault (`hsiq`)**:
+  - Declarative Obsidian (`programs.obsidian` + CLI) managing a **Hybrid PARA + Learnings** vault at `~/Sync/notes` (`00-Inbox`, `10-Projects`, `20-Learnings`, `30-Areas`, `40-Archive`, `Daily`, `Templates`) with Catppuccin Mocha styling, Vim mode, native Obsidian Bases dashboards (`Home.md` + `Dashboards.base`), non-destructive template seeding, `.stignore` isolating Nix-managed `.obsidian/` symlinks for clean Syncthing sync to `vault` & Pixel, daily Restic backups, and Plasma workspace 4 placement.
+  - Quick-capture `note` CLI (`home-manager/obsidian.nix`, Zsh tab-completed, aliases `ni`/`np`/`nl`/`nd`/`ns`/`notes`) for capturing ideas, projects, learnings, daily bullets, listing inbox items, `rg`+`fzf`+`bat` vault search, and Tailscale-only Syncthing pairing/status (`note sync-pair vault`, `note sync-pair pixel <device-id>`, `note sync-status`), paired with NixVim `obsidian.nvim` (`<leader>o*` keymaps, Telescope search, and built-in `obsidian-ls` wikilink completion).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
-  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_phone`, `_syshealth`, `_usb`), and automatic attachment to the `main` tmux session.
+  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_note`, `_phone`, `_syshealth`, `_usb`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, global `.gitignore`, declarative `gh` (SSH protocol), declarative `lazygit` (Catppuccin Mocha + `delta` pager), `lazydocker` (wired to rootless Podman's user socket via `DOCKER_HOST`), `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `xh`, `doggo`, `mtr`, `duf`, `dust`, `shfmt`, `ffmpeg`, and `btop`.
   - **Unified Catppuccin Mocha** across `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding & 10k scrollback), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`, plus `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, `delta`, and `lazygit`.
 - **Editor (NixVim)**:
@@ -114,8 +117,10 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── brave.nix                   # Declarative Brave extensions, Plasma browser integration & XDG MIME defaults
     ├── default.nix                 # User packages, nh, NixVim & Plasma options
     ├── git.nix                     # Git identity, global ignores, YubiKey SSH signing, aliases, rebase, zdiff3, delta, declarative gh & lazygit (Catppuccin Mocha)
+    ├── kdeconnect.nix              # Declarative Tailscale peer IP sync (`kdeconnect-sync-peers`) for tailscaleOnly KDE Connect
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
     ├── mpv.nix                     # Wayland hardware-accelerated mpv (uosc, thumbfast, mpris) & video XDG MIME defaults
+    ├── obsidian.nix                # Declarative Obsidian vault (`~/Sync/notes`), Catppuccin Mocha CSS, PARA+Learnings templates/Bases, `note` CLI & Zsh completion
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
     ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror & v4l2loopback webcam, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
@@ -132,6 +137,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
         ├── completions.nix         # nvim-cmp & LuaSnip mappings
         ├── keymaps.nix             # Leader, LSP, Telescope, tmux & test keymaps
         ├── lsp.nix                 # Language servers
+        ├── obsidian.nix            # obsidian.nvim vault integration (`~/Sync/notes`, Telescope, obsidian-ls)
         ├── treesitter.nix          # Treesitter & context
         └── vim-test.nix            # vim-test & Go DAP setup
 ```
@@ -201,7 +207,7 @@ Workstations install `sbctl` and support opt-in Secure Boot signing via `worksta
 
 ### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
 
-`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced device data (`~/Sync/steamdeck` and `~/Sync/pixel` via `extraPaths`) to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
+`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced device data (`~/Sync/steamdeck`, `~/Sync/pixel`, and `~/Sync/notes` via `extraPaths`) to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
 
 To trigger, inspect, verify, or restore workstation backups manually:
 
