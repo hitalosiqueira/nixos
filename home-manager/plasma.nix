@@ -396,7 +396,12 @@ let
         const DEFAULT_DESKTOP_NAME = "${toString cfg.staticLaptopScreen.defaultWorkspace}";
         const pinnedByScript = new Set();
         const hookedWindows = new Set();
+        const bounceTimer = new QTimer();
+        bounceTimer.singleShot = true;
+        bounceTimer.interval = 0;
         let lastNonDefaultDesktop = null;
+        let pendingFallback = null;
+        let pendingFocusInternal = null;
         let updating = false;
 
         function isManagedWindow(w) {
@@ -518,6 +523,17 @@ let
             }
         }
 
+        bounceTimer.timeout.connect(() => {
+            if (pendingFallback) {
+                workspace.currentDesktop = pendingFallback;
+                pendingFallback = null;
+            }
+            if (pendingFocusInternal) {
+                focusInternalScreen(pendingFocusInternal);
+                pendingFocusInternal = null;
+            }
+        });
+
         function enforceExternalWorkspaces(state, focusInternal) {
             const s = state || getScreenState();
             const defaultDesktop = getDefaultDesktop();
@@ -536,12 +552,9 @@ let
                 (lastNonDefaultDesktop && lastNonDefaultDesktop !== defaultDesktop
                     ? lastNonDefaultDesktop
                     : (workspace.desktops || []).find((d) => d && d !== defaultDesktop)) || null;
-            if (fallback) {
-                workspace.currentDesktop = fallback;
-            }
-            if (focusInternal) {
-                focusInternalScreen(s.internalScreen);
-            }
+            pendingFallback = fallback;
+            pendingFocusInternal = focusInternal ? s.internalScreen : null;
+            bounceTimer.start();
         }
 
         function syncAllWindows() {
@@ -723,6 +736,10 @@ in
               DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus" \
               run --silence ${pkgs.systemd}/bin/systemd-run --user --wait --collect \
                 ${lib.getExe' pkgs.kdePackages.kservice "kbuildsycoca6"} --noincremental || true
+            XDG_RUNTIME_DIR="$runtime_dir" \
+              DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus" \
+              run --silence ${pkgs.systemd}/bin/busctl --user call \
+                org.kde.KWin /Scripting org.kde.kwin.Scripting unloadScript s sticky-laptop-screen || true
             XDG_RUNTIME_DIR="$runtime_dir" \
               DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus" \
               run --silence ${pkgs.systemd}/bin/busctl --user call \
