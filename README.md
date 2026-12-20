@@ -7,7 +7,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ## Hosts
 
 - **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
-- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite backups (before off-site Restic), and Tailscale-only key-only SSH.
+- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite backups (before off-site Restic), Tailscale exit-node routing, and Tailscale-only key-only SSH.
 
 ## Features
 
@@ -27,9 +27,10 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Workstation Backups & Health (`hsiq`)**:
   - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
   - `earlyoom` enabled alongside `zramSwap` (with unencrypted disk swap disabled on `hsiq`) to keep the desktop responsive under heavy memory pressure without spilling RAM to unencrypted disk.
-- **Steam Deck (SteamOS) Integration (`hsiq`)**:
-  - Update-proof SteamOS provisioning via `nix run ~/nixos#steamdeck-setup` (never disables `steamos-readonly`): installs `lib/identity.nix` SSH keys, static Tailscale in `/var/opt/tailscale` (with MagicDNS + `PATH`), lingered Syncthing user service in `~/.local/bin/syncthing` (runs in Game Mode too), and Sunshine (on-demand user service) + Bitwarden Flatpaks.
-  - Declarative `steamdeck` SSH host config, Tailscale-only Syncthing save/screenshot sync into `~/Sync/steamdeck` (backed up off-site via `hsiq`'s Restic pipeline with zero credentials on the Deck), and **Steam Deck → `hsiq`** game streaming (`moonlight-qt` on `hsiq` with zero inbound streaming ports; `stream-on` / `stream-off` start/stop Sunshine on the Deck over SSH).
+- **Steam Deck (SteamOS) Integration (`hsiq` & `vault`)**:
+  - Update-proof SteamOS provisioning via `nix run ~/nixos#steamdeck-setup` (never disables `steamos-readonly`): installs `lib/identity.nix` SSH keys, static Tailscale in `/var/opt/tailscale` (with MagicDNS + `PATH`), lingered Syncthing user service in `~/.local/bin/syncthing` (runs in Game Mode too), declarative Flatpaks (`Sunshine`, `Bitwarden`, `Deskflow`, `ProtonUp-Qt`, `Flatseal`), on-demand Sunshine with Desktop Mode display prep hooks, daily Ludusavi save & Steam screenshot harvesting (`deck-harvest.timer` → `~/Sync/steamdeck`), and portable `$HOME` CLI/tmux dotfiles (`rg`, `fd`, `fzf`, `zoxide`, `btop`, Catppuccin Mocha `~/.tmux.conf`).
+  - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
+  - Tailscale-only `Deskflow` KVM & clipboard sharing (`tailscale0:24800`), declarative `steamdeck` SSH host config, and off-site encrypted Restic backups of `~/Sync/steamdeck` via `hsiq` with zero credentials on the Deck.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
@@ -62,18 +63,18 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # Sandboxed sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland + KWin output sync) + DDC/CI I2C + docked lid policy + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 + opt-in Syncthing (Tailscale-only)
+│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland + KWin output sync) + DDC/CI I2C + docked lid policy + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 + syshealth (`--deck`) + opt-in Syncthing & Deskflow (Tailscale-only)
 │   └── workstation-backup.nix      # Opt-in sandboxed sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/
 │   │   └── scaffold.sh             # Shared workstation host & disko.nix scaffolding helpers
 │   ├── bootstrap.sh                # On-machine workstation bootstrap (disko, ext4/btrfs, LUKS2, profiles, Restic restore)
 │   ├── bootstrap-remote.sh         # Remote workstation provisioning over SSH via nixos-anywhere + disko
-│   ├── steamdeck-setup.sh          # Update-proof SteamOS provisioning (SSH keys, Tailscale, Syncthing, Sunshine/Bitwarden)
+│   ├── steamdeck-setup.sh          # Update-proof SteamOS provisioning (SSH keys, Tailscale, Syncthing, Flatpaks, Sunshine display prep, Ludusavi harvest, portable CLI/tmux)
 │   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end (BIOS & OVMF UEFI)
 ├── tests/
-│   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl, heartbeat & Restic restore
-│   ├── workstation.nix             # NixOS VM integration test for workstation Brave policies, USBGuard, PAM U2F, sysctl, sudo, resolved & Syncthing (tailscale0 firewall)
+│   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl/exit-node forwarding, heartbeat & Restic restore
+│   ├── workstation.nix             # NixOS VM integration test for workstation Brave policies, USBGuard, PAM U2F, sysctl, sudo, resolved, syshealth & Syncthing/Deskflow (tailscale0 firewall)
 │   └── workstation-backup.nix      # NixOS VM integration test for workstation Restic backup/restore, exclusions & freshness alerts
 ├── hosts/
 │   ├── hsiq/
@@ -82,7 +83,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── installer/
 │   │   └── default.nix             # Custom minimal installer ISO with SSH key, Avahi, disko & nixos-bootstrap
 │   └── vault/
-│       ├── default.nix             # Headless Vaultwarden server (Tailscale-only SSH & Vaultwarden)
+│       ├── default.nix             # Headless Vaultwarden server (Tailscale-only SSH, Vaultwarden & Tailscale exit node)
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
@@ -94,6 +95,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
     ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, aliases & tmux autostart
     ├── ssh.nix                     # SSH agent and GitHub/vault/steamdeck host config (YubiKey ed25519-sk + fallback)
+    ├── steamdeck.nix               # Unified `deck` CLI (stream/status/sync-pair/harvest/mount/mode/vpn), Deskflow, Moonlight & Vicinae entry
     ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator)
     ├── vicinae.nix                 # Vicinae Qt6/Wayland launcher daemon (Catppuccin Mocha, layer-shell)
     └── nixvim/                     # Modular NixVim setup (exported as homeModules.nixvim & packages.<system>.nixvim)
@@ -350,24 +352,29 @@ myNixvim.enable = true;
    passwd
    sudo systemctl start sshd
    ```
-2. **Provision the Steam Deck from `hsiq`** (update-proof: installs SSH keys, Tailscale in `/var/opt/tailscale`, Syncthing in `~/.local/bin/syncthing`, and Sunshine + Bitwarden Flatpaks without disabling `steamos-readonly`; supports `--hostname <name>`, `--upgrade`, and `--skip-flatpaks`):
+2. **Provision or upgrade the Steam Deck from `hsiq`** (update-proof without disabling `steamos-readonly`; supports `--hostname <name>`, `--upgrade`, `--skip-flatpaks`, `--skip-harvest`, `--skip-cli`):
    ```bash
    nix run ~/nixos#steamdeck-setup -- deck@steamdeck.local
    ```
-3. **Verify key-based SSH over Tailscale, then disable SSH password auth**:
+3. **Verify key-based SSH & health over Tailscale, then disable SSH password auth**:
    ```bash
-   ssh steamdeck 'tailscale status && systemctl --user is-active syncthing'
+   deck status
    nix run ~/nixos#steamdeck-setup -- --harden-ssh steamdeck
    ```
-4. **Access Vaultwarden**: Open `https://vault.tail04b7a1.ts.net` in the Steam Deck browser or point the Bitwarden Flatpak at your self-hosted server URL.
-5. **Pair Syncthing (saves/screenshots/ROMs → `hsiq` Restic backups)**:
-   - Open `http://127.0.0.1:8384` on `hsiq` and forward the Deck's GUI with `ssh -L 8385:127.0.0.1:8384 steamdeck` (`http://127.0.0.1:8385`).
-   - Add each device (use address `tcp://steamdeck:22000` / `tcp://hsiq:22000` over Tailscale) and share `~/Sync/steamdeck`.
-6. **Stream Steam Deck → `hsiq` (Sunshine on Deck + `moonlight-qt` on `hsiq`)**:
-   - Run `stream-on` on `hsiq` to start Sunshine on the Steam Deck over SSH (configured with `encoder = vaapi` for stable AMD Van Gogh hardware encoding).
-   - First time only: tunnel the Deck's Sunshine UI (`ssh -L 47990:127.0.0.1:47990 steamdeck` → open `https://127.0.0.1:47990`), launch **Moonlight** on `hsiq`, add host **`steamdeck.local`** on home Wi-Fi (native 1500 MTU, avoids Tailscale 1280-byte UDP fragmentation; also add `steamdeck` if you want remote streaming), and enter the pairing PIN in Sunshine.
+4. **Auto-pair Syncthing & trigger first save/screenshot harvest** (Tailscale-only `tcp://:22000`, global discovery & relays disabled; replicates `~/Sync/steamdeck` into `hsiq`'s daily encrypted Restic backup):
+   ```bash
+   deck sync-pair
+   deck harvest
+   ```
+5. **Stream Steam Deck → `hsiq` (one command or Vicinae `Stream Steam Deck`)**:
+   - First time only: run `stream-on`, tunnel Sunshine UI (`ssh -L 47990:127.0.0.1:47990 steamdeck` → `https://127.0.0.1:47990`), and pair Moonlight on `hsiq` with `steamdeck.local` (and `steamdeck` for remote streaming).
+   - Daily use: run `deck stream` (or launch **Stream Steam Deck** in Vicinae). It starts Sunshine, auto-selects `steamdeck.local` on LAN (native 1500 MTU) or `steamdeck` over Tailscale, launches Moonlight, and stops Sunshine automatically on exit.
    - Tip: disable **Enable Wifi Power Management** in Steam Deck **Settings → System → Developer Mode → Developer** to prevent Wi-Fi stutter spikes.
-   - Run `stream-off` on `hsiq` when done to stop Sunshine on the Deck and save battery.
+6. **Deskflow KVM, File Access & Exit Node**:
+   - **Keyboard/Mouse/Clipboard**: Launch **Deskflow** on `hsiq` (server, allowed on `tailscale0:24800` only) and on the Deck in Desktop Mode (client → `hsiq:24800`).
+   - **Files**: `deck mount` / `deck umount` (`~/Mounts/steamdeck` via `sshfs`) or `deck push <files> [dst]` / `deck pull <src> [dst]`.
+   - **Exit Node (`vault`)**: Once `vault` is deployed, run `ssh hsiq@vault 'sudo tailscale set --advertise-exit-node'` and approve it in the Tailscale Admin Console. Then toggle `deck vpn on` / `deck vpn off` on hotel/public Wi-Fi.
+   - **Vaultwarden**: Open `https://vault.tail04b7a1.ts.net` in the Deck browser or point the Bitwarden Flatpak at your self-hosted server URL.
 
 ### Update Flake Inputs
 

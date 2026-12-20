@@ -367,6 +367,10 @@ in
         stream-on = "ssh steamdeck 'systemctl --user start sunshine'";
         stream-off = "ssh steamdeck 'systemctl --user stop sunshine'";
         stream-status = "ssh steamdeck 'systemctl --user status sunshine --no-pager'";
+        deck-stream = "deck stream";
+        deck-status = "deck status";
+        deck-mount = "deck mount";
+        deck-umount = "deck umount";
         ngo = "nix develop ~/nixos#go";
         npy = "nix develop ~/nixos#python";
         nnode = "nix develop ~/nixos#node";

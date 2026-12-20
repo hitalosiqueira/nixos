@@ -21,6 +21,7 @@ pkgs.testers.runNixOSTest {
       networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
         22
       ];
+      services.tailscale.useRoutingFeatures = "server";
 
       services.vaultAlerts = {
         enable = true;
@@ -102,8 +103,9 @@ pkgs.testers.runNixOSTest {
     assert "22" in ts_blob, f"Expected Tailscale SSH port 22 in nftables rules:\n{fw}"
     assert "443" in ts_blob, f"Expected Tailscale HTTPS port 443 in nftables rules:\n{fw}"
 
-    # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2)
+    # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2 + exit-node forwarding)
     assert vault.succeed("sysctl -n net.ipv4.tcp_syncookies").strip() == "1"
+    assert vault.succeed("sysctl -n net.ipv4.ip_forward").strip() == "1"
     assert vault.succeed("sysctl -n net.ipv4.conf.all.rp_filter").strip() == "2"
     assert vault.succeed("sysctl -n kernel.kptr_restrict").strip() == "2"
     assert vault.succeed("sysctl -n kernel.dmesg_restrict").strip() == "1"

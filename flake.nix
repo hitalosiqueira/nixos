@@ -137,7 +137,7 @@
 
         steamdeck-setup = {
           type = "app";
-          meta.description = "Provision a SteamOS Steam Deck over SSH (Tailscale, key-only SSH, Syncthing, Sunshine/Bitwarden)";
+          meta.description = "Provision a SteamOS Steam Deck over SSH (Tailscale, SSH, Syncthing, Flatpaks, Ludusavi harvest, CLI)";
           program = "${
             pkgs.writeShellApplication {
               name = "steamdeck-setup";

@@ -27,6 +27,7 @@ pkgs.testers.runNixOSTest {
         yubikey.enable = true;
         containers.enable = false;
         syncthing.enable = true;
+        steamdeck.deskflow.enable = true;
         usbguard = {
           enable = true;
           rules = ''
@@ -116,6 +117,11 @@ pkgs.testers.runNixOSTest {
 
     nft_rules = hsiq.succeed("nft list table inet nixos-fw")
     assert "22000" in nft_rules, f"Expected Syncthing port 22000 in nftables rules:\n{nft_rules}"
+    assert "24800" in nft_rules, f"Expected Deskflow port 24800 in nftables rules:\n{nft_rules}"
     assert 'iifname "tailscale0"' in nft_rules, nft_rules
+
+    # 9. syshealth supports --deck flag
+    syshealth_help = hsiq.succeed("syshealth --help")
+    assert "--deck" in syshealth_help, syshealth_help
   '';
 }

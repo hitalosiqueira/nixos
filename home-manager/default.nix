@@ -18,6 +18,7 @@ in
     ./plasma.nix
     ./vicinae.nix
     ./ssh.nix
+    ./steamdeck.nix
   ];
 
   home.username = identity.username;
@@ -34,7 +35,6 @@ in
     fd
     jq
     deploy-rs
-    moonlight-qt
     google-antigravity-cli # comando: agy
   ];
 

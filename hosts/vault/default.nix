@@ -34,6 +34,10 @@ in
     22
   ];
 
+  # Enable IP forwarding & loose reverse-path routing so vault can act as a Tailscale exit node
+  # (run `sudo tailscale set --advertise-exit-node` once and approve in Tailscale Admin Console).
+  services.tailscale.useRoutingFeatures = "server";
+
   security.sudo.wheelNeedsPassword = false;
   nix.settings.trusted-users = [ "@wheel" ];
 

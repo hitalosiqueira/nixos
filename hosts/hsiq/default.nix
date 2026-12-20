@@ -21,6 +21,7 @@
     gpu = "amd";
     secureBoot.enable = true;
     syncthing.enable = true;
+    steamdeck.deskflow.enable = true;
     usbguard = {
       enable = true;
       rules = ''

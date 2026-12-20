@@ -8,9 +8,9 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | :--- | :--- |
 | `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
-| `stream-on` / `stream-off` / `stream-status` | Start, stop, or inspect Sunshine on the Steam Deck over SSH (stream Deck → `hsiq`) |
-| `syshealth` | Read-only workstation health dashboard (kernel, Secure Boot, swap/zram, timers, services, Tailscale) |
-| `syshealth --full` | Extended health check including `fwupdmgr get-updates` and recent Restic snapshots (`sudo`) |
+| `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`) |
+| `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
+| `syshealth` / `syshealth --full` / `--deck` | Read-only workstation health dashboard (`--full` adds `fwupdmgr` & Restic; `--deck` adds Steam Deck status) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
 | `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
 | `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
@@ -84,10 +84,18 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Task | Command / URL |
 | :--- | :--- |
 | SSH into Steam Deck (Tailscale, key-only) | `ssh steamdeck` |
-| Provision or upgrade Steam Deck | `nix run ~/nixos#steamdeck-setup -- deck@steamdeck.local` (`--harden-ssh`, `--upgrade`, `--skip-flatpaks`) |
-| Start / stop / check Sunshine on Steam Deck | `stream-on` / `stream-off` / `stream-status` |
-| Stream Deck → `hsiq` (Moonlight + Sunshine UI) | Launch `moonlight` on `hsiq` (use `steamdeck.local` on home Wi-Fi, `steamdeck` remotely); pair UI via `ssh -L 47990:127.0.0.1:47990 steamdeck` → `https://127.0.0.1:47990` |
-| Syncthing UI (`hsiq` / Steam Deck tunnel) | `http://127.0.0.1:8384` / `ssh -L 8385:127.0.0.1:8384 steamdeck` → `http://127.0.0.1:8385` |
+| Provision or upgrade Steam Deck | `nix run ~/nixos#steamdeck-setup -- steamdeck` (`--harden-ssh`, `--upgrade`, `--skip-flatpaks`, `--skip-harvest`, `--skip-cli`) |
+| One-command game stream (auto LAN/Tailscale + auto-stop) | `deck stream` (or Vicinae → `Stream Steam Deck`; flags: `--lan`, `--tailscale`, `--gui`, `--no-stop`) |
+| Manual Sunshine control on Deck | `stream-on` / `stream-off` / `stream-status` |
+| Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`) |
+| Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair` |
+| Run Ludusavi save + screenshot harvest now | `deck harvest` (runs daily via `deck-harvest.timer` → `~/Sync/steamdeck`) |
+| Mount / unmount Deck storage (`sshfs`) | `deck mount [path]` / `deck umount` (`~/Mounts/steamdeck`) |
+| Fast file transfer (`rsync`) | `deck push <src...> [dst]` / `deck pull <src> [dst]` |
+| Switch Game Mode / Desktop Mode | `deck mode gaming` / `deck mode desktop` |
+| Remote power & Wake-on-LAN | `deck sleep` / `deck reboot` / `deck poweroff` / `deck wake [MAC]` |
+| Toggle `vault` Tailscale exit node on Deck | `deck vpn on` / `deck vpn off` / `deck vpn status` |
+| Deskflow KVM & clipboard sharing (Tailscale) | Launch `deskflow` on `hsiq` (server, `tailscale0:24800`) and Deck Desktop Mode (client → `hsiq:24800`) |
 | Access Vaultwarden on Steam Deck | `https://vault.tail04b7a1.ts.net` (Desktop Mode browser or Bitwarden Flatpak) |
 
 ## Backups, Testing & Portability

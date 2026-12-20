@@ -20,18 +20,21 @@ let
     ];
     text = ''
       FULL=0
+      DECK=0
       for arg in "$@"; do
         case "$arg" in
           --full) FULL=1 ;;
+          --deck) DECK=1 ;;
           -h|--help)
             cat <<'EOF'
-      Usage: syshealth [--full]
+      Usage: syshealth [--full] [--deck]
 
       Read-only workstation health summary (kernel, Secure Boot, swap/zram,
       systemd units, backup timers, Tailscale, and disk usage).
 
       Options:
         --full    Also check fwupdmgr updates and recent Restic snapshots (uses sudo)
+        --deck    Also query Steam Deck health over SSH via 'deck status'
       EOF
             exit 0
             ;;
@@ -116,6 +119,14 @@ let
           /run/wrappers/bin/sudo /run/current-system/sw/bin/restic-workstation snapshots --latest 3 || true
         else
           echo "restic-workstation not configured on this host"
+        fi
+      fi
+      if [ "$DECK" -eq 1 ]; then
+        section "Steam Deck"
+        if command -v deck >/dev/null 2>&1; then
+          deck status || true
+        else
+          echo "deck CLI not found on PATH"
         fi
       fi
     '';
@@ -209,6 +220,12 @@ in
         default = "/home/${identity.username}/Sync";
         description = "Default Syncthing data directory.";
       };
+    };
+
+    steamdeck.deskflow.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Allow Deskflow KVM & clipboard sharing (TCP 24800) over Tailscale only.";
     };
   };
 
@@ -604,6 +621,12 @@ in
         allowedTCPPorts = [ 22000 ];
         allowedUDPPorts = [ 22000 ];
       };
+    })
+
+    (lib.mkIf cfg.steamdeck.deskflow.enable {
+      networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
+        24800
+      ];
     })
   ];
 }
