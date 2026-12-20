@@ -356,6 +356,8 @@
               phone --help | grep -q 'webcam'
               note --help | grep -q 'idea'
               note --help | grep -q 'learn'
+              note --help | grep -q 'weekly'
+              note --help | grep -q 'chores'
               note --help | grep -q 'sync-pair'
               note --help | grep -q 'sync-status'
               kdeconnect-sync-peers --help | grep -q 'Tailscale'

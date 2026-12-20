@@ -86,9 +86,10 @@ let
     - `00-Inbox/` — Raw ideas, quick captures, and thoughts waiting to be triaged (`note idea`, `ni`)
     - `10-Projects/` — Active initiatives with a concrete goal and finish line (`note project`, `np`)
     - `20-Learnings/` — Evergreen concepts, books, articles, and deep-dives (`note learn`, `nl`)
-    - `30-Areas/` — Ongoing responsibilities and domains without an end date
+    - `30-Areas/` — Ongoing responsibilities and domains without an end date (e.g. [[30-Areas/House]])
     - `40-Archive/` — Completed projects and dormant notes
     - `Daily/` — Daily logs and scratchpads (`note daily`, `nd`)
+    - `Weekly/` — Weekly schedules, house chores, and reviews (`note weekly`, `nw`, `nc`)
     - `Templates/` — Note templates for Obsidian, `note` CLI, and NixVim
 
     ## Inbox Ideas
@@ -102,6 +103,10 @@ let
     ## Recent Learnings
 
     ![[Dashboards.base#Recent Learnings]]
+
+    ## Weekly Logs
+
+    ![[Dashboards.base#Weekly Logs]]
   '';
 
   dashboardsBaseSeed = pkgs.writeText "obsidian-dashboards.base" ''
@@ -136,6 +141,15 @@ let
           - file.name
           - topic
           - status
+          - created
+      - type: table
+        name: Weekly Logs
+        filters:
+          and:
+            - type == "weekly"
+        order:
+          - file.name
+          - week
           - created
   '';
 
@@ -233,9 +247,134 @@ let
     ## Focus
     - [ ]
 
+    ## Daily Chores
+    - [ ] Kitchen reset & dishes
+    - [ ] Quick 5-minute tidy
+    - [ ] Check trash / recycling
+
     ## Quick Capture
 
     ## Links Today
+  '';
+
+  templateWeeklySeed = pkgs.writeText "obsidian-template-weekly.md" ''
+    ---
+    type: weekly
+    week: "{{week}}"
+    created: "{{date}}"
+    tags:
+      - weekly
+      - house
+    ---
+
+    # {{week}}
+
+    Related: [[30-Areas/House]]
+
+    ## Weekly Focus
+    - [ ]
+
+    ## Daily Chores Tracker
+    | Chore | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+    | :--- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+    | Kitchen reset & dishes | | | | | | | |
+    | Quick 5-min tidy | | | | | | | |
+    | Trash / recycling check | | | | | | | |
+
+    ## Weekly House Schedule
+
+    ### Monday
+    - [ ] Laundry (wash & hang/fold)
+    - [ ] Wipe kitchen counters & stove
+
+    ### Tuesday
+    - [ ] Vacuum / sweep main rooms
+    - [ ] Water plants
+
+    ### Wednesday
+    - [ ] Clean bathroom (sink, mirror, toilet)
+    - [ ] Check groceries & meal plan
+
+    ### Thursday
+    - [ ] Change bed sheets & towels
+    - [ ] Empty all trash & recycling bins
+
+    ### Friday
+    - [ ] Mop floors
+    - [ ] Declutter desk & living area
+
+    ### Saturday
+    - [ ] Grocery shopping & fridge cleanout
+    - [ ] Weekly errands / maintenance task
+
+    ### Sunday
+    - [ ] Meal prep / kitchen reset
+    - [ ] Review [[30-Areas/House]] & plan next week
+
+    ## Weekly Review & Reset
+    - [ ] Triage `00-Inbox/`
+    - [ ] Review active `10-Projects/`
+    - [ ] Create next week's note (`nw`)
+  '';
+
+  houseAreaSeed = pkgs.writeText "obsidian-area-house.md" ''
+    ---
+    type: area
+    created: "2026-12-20"
+    tags:
+      - area
+      - house
+    ---
+
+    # House Management
+
+    Master schedule for daily routines, weekly chores, and periodic maintenance.
+    Customize `Templates/Weekly.md` so every new weekly note (`note weekly` / `nw`) uses your updated schedule.
+
+    ## Daily Routine
+    - [ ] Kitchen reset & dishes
+    - [ ] Quick 5-minute tidy
+    - [ ] Check trash / recycling
+
+    ## Weekly Schedule
+
+    ### Monday
+    - [ ] Laundry (wash & hang/fold)
+    - [ ] Wipe kitchen counters & stove
+
+    ### Tuesday
+    - [ ] Vacuum / sweep main rooms
+    - [ ] Water plants
+
+    ### Wednesday
+    - [ ] Clean bathroom (sink, mirror, toilet)
+    - [ ] Check groceries & meal plan
+
+    ### Thursday
+    - [ ] Change bed sheets & towels
+    - [ ] Empty all trash & recycling bins
+
+    ### Friday
+    - [ ] Mop floors
+    - [ ] Declutter desk & living area
+
+    ### Saturday
+    - [ ] Grocery shopping & fridge cleanout
+    - [ ] Weekly errands / maintenance task
+
+    ### Sunday
+    - [ ] Meal prep / kitchen reset
+    - [ ] Plan next week (`nw`)
+
+    ## Monthly / Seasonal Maintenance
+    - [ ] Clean dishwasher & washing machine filters
+    - [ ] Deep-clean fridge, oven, and microwave
+    - [ ] Dust vents, baseboards, and electronics
+    - [ ] Check household supplies & restock
+
+    ## Weekly History
+
+    ![[Dashboards.base#Weekly Logs]]
   '';
 
   noteCli = pkgs.writeShellApplication {
@@ -277,6 +416,8 @@ let
         learn <title...> [--topic <topic>] [--source <url>]
                             Create a learning note in 20-Learnings/
         daily [text...]     Open today's Daily/YYYY-MM-DD.md, or append a quick capture bullet
+        weekly [task...]    Open this week's Weekly/YYYY-Www.md, or append a weekly task
+        chores              Show today's unchecked house chores from the current weekly note
         inbox               List untriaged notes in 00-Inbox/
         search [query]      Fuzzy-search vault contents with ripgrep + fzf + bat
         open                Launch Obsidian directly to the notes vault
@@ -295,6 +436,7 @@ let
           "$VAULT_DIR/30-Areas" \
           "$VAULT_DIR/40-Archive" \
           "$VAULT_DIR/Daily" \
+          "$VAULT_DIR/Weekly" \
           "$VAULT_DIR/Templates"
       }
 
@@ -510,8 +652,9 @@ let
         fi
 
         ensure_vault
-        local today file
+        local today week file
         today="$(date +%Y-%m-%d)"
+        week="$(date +%G-W%V)"
         file="$VAULT_DIR/Daily/''${today}.md"
 
         if [[ ! -f "$file" ]]; then
@@ -525,8 +668,15 @@ let
 
       # $today
 
+      Week: [[Weekly/$week]]
+
       ## Focus
       - [ ]
+
+      ## Daily Chores
+      - [ ] Kitchen reset & dishes
+      - [ ] Quick 5-minute tidy
+      - [ ] Check trash / recycling
 
       ## Quick Capture
 
@@ -553,6 +703,76 @@ let
           echo "Appended to $file: $entry"
         else
           exec "$EDITOR_BIN" "$file"
+        fi
+      }
+
+      cmd_weekly() {
+        if [[ "''${1:-}" == "-h" || "''${1:-}" == "--help" ]]; then
+          echo "Usage: note weekly [task...]"
+          return 0
+        fi
+
+        ensure_vault
+        local today week file tpl
+        today="$(date +%Y-%m-%d)"
+        week="$(date +%G-W%V)"
+        file="$VAULT_DIR/Weekly/''${week}.md"
+        tpl="$VAULT_DIR/Templates/Weekly.md"
+
+        if [[ ! -f "$file" ]]; then
+          if [[ -f "$tpl" ]]; then
+            sed -e "s/{{week}}/$week/g" -e "s/{{date}}/$today/g" "$tpl" > "$file"
+          else
+            sed -e "s/{{week}}/$week/g" -e "s/{{date}}/$today/g" "${templateWeeklySeed}" > "$file"
+          fi
+        fi
+
+        if [[ $# -gt 0 ]]; then
+          local entry="- [ ] $*"
+          if grep -q '^## Weekly Focus$' "$file"; then
+            local tmp
+            tmp="$(mktemp)"
+            awk -v entry="$entry" '
+              /^## Weekly Focus$/ { print; print entry; inserted=1; next }
+              { print }
+              END { if (!inserted) print entry }
+            ' "$file" > "$tmp"
+            mv "$tmp" "$file"
+          else
+            printf '\n%s\n' "$entry" >> "$file"
+          fi
+          echo "Added to $file: $entry"
+        else
+          exec "$EDITOR_BIN" "$file"
+        fi
+      }
+
+      cmd_chores() {
+        ensure_vault
+        local week day file
+        week="$(date +%G-W%V)"
+        day="$(LC_ALL=C date +%A)"
+        file="$VAULT_DIR/Weekly/''${week}.md"
+        if [[ ! -f "$file" ]]; then
+          file="$VAULT_DIR/30-Areas/House.md"
+        fi
+        if [[ ! -f "$file" ]]; then
+          echo "No weekly note or 30-Areas/House.md found. Run 'note weekly' to start."
+          return 0
+        fi
+
+        echo "Chores for $day ($week) — ''${file#"$VAULT_DIR/"}:"
+        local tasks
+        tasks="$(awk -v day="$day" '
+          $0 == "### " day { in_day=1; next }
+          in_day && /^##/ { in_day=0 }
+          in_day && /^- \[ \]/ { print }
+        ' "$file")"
+
+        if [[ -z "$tasks" ]]; then
+          echo "  All done for $day!"
+        else
+          printf '%s\n' "$tasks" | sed 's/^/  /'
         fi
       }
 
@@ -792,6 +1012,8 @@ let
         project)     cmd_project "$@" ;;
         learn)       cmd_learn "$@" ;;
         daily)       cmd_daily "$@" ;;
+        weekly)      cmd_weekly "$@" ;;
+        chores)      cmd_chores ;;
         inbox)       cmd_inbox ;;
         search)      cmd_search "$@" ;;
         open)        cmd_open ;;
@@ -932,6 +1154,7 @@ in
         "$vault/30-Areas" \
         "$vault/40-Archive" \
         "$vault/Daily" \
+        "$vault/Weekly" \
         "$vault/Templates" \
         "$vault/attachments"
 
@@ -946,11 +1169,13 @@ in
       seed_file "${stignoreSeed}" "$vault/.stignore"
       seed_file "${homeMdSeed}" "$vault/Home.md"
       seed_file "${dashboardsBaseSeed}" "$vault/Dashboards.base"
+      seed_file "${houseAreaSeed}" "$vault/30-Areas/House.md"
       seed_file "${templateIdeaSeed}" "$vault/Templates/Idea.md"
       seed_file "${templateProjectSeed}" "$vault/Templates/Project.md"
       seed_file "${templateLearningSeed}" "$vault/Templates/Learning.md"
       seed_file "${templateAreaSeed}" "$vault/Templates/Area.md"
       seed_file "${templateDailySeed}" "$vault/Templates/Daily.md"
+      seed_file "${templateWeeklySeed}" "$vault/Templates/Weekly.md"
     '';
   };
 
@@ -963,6 +1188,8 @@ in
       'project:Create a project note in 10-Projects/'
       'learn:Create a learning note in 20-Learnings/'
       "daily:Open today's daily note or append a quick capture bullet"
+      "weekly:Open this week's weekly note or append a weekly task"
+      "chores:Show today's unchecked house chores"
       'inbox:List untriaged notes in 00-Inbox/'
       'search:Fuzzy-search vault contents with ripgrep + fzf + bat'
       'open:Launch Obsidian directly to the notes vault'

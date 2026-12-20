@@ -435,6 +435,8 @@ in
         np = "note project";
         nl = "note learn";
         nd = "note daily";
+        nw = "note weekly";
+        nc = "note chores";
         ns = "note search";
         notes = "cd ~/Sync/notes";
       };

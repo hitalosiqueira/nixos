@@ -12,6 +12,7 @@ in
     ../../modules/vault-backup.nix
     ../../modules/vault-alerts.nix
     ../../modules/syncthing-vault.nix
+    ../../modules/chore-reminders.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -59,6 +60,9 @@ in
 
   # Always-on Tailscale-only Syncthing peer for hsiq, Steam Deck, and Pixel.
   services.vaultSyncthing.enable = true;
+
+  # Scheduled daily & weekly ntfy.sh house chore reminders read from /var/lib/syncthing/notes.
+  services.choreReminders.enable = true;
 
   system.stateVersion = "26.05";
 }

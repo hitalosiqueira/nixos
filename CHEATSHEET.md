@@ -10,7 +10,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
 | `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
 | `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
-| `note <cmd>` (`ni`, `np`, `nl`, `nd`, `ns`, `notes`) | Obsidian vault (`~/Sync/notes`) quick-capture, search & Syncthing sync (`idea [--quick]`, `project`, `learn`, `daily [text]`, `inbox`, `search`, `open`, `sync-pair vault\|pixel <id>`, `sync-status`; Zsh tab-completed) |
+| `note <cmd>` (`ni`, `np`, `nl`, `nd`, `nw`, `nc`, `ns`, `notes`) | Obsidian vault (`~/Sync/notes`) quick-capture, chores & Syncthing sync (`idea [--quick]`, `project`, `learn`, `daily [text]`, `weekly [task]`, `chores`, `inbox`, `search`, `open`, `sync-pair vault\|pixel <id>`, `sync-status`; Zsh tab-completed) |
 | `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
 | `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; `--all` checks `hsiq`, `vault`, Steam Deck, and Pixel) |
 | `battery-mode [status\|conservation\|full]` | Inspect or toggle laptop battery conservation mode (~80% `Long_Life` vs 100% `Standard`; `sudo` to change, Zsh tab-completed) |
