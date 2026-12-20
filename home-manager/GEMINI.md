@@ -30,7 +30,14 @@ Persistent preferences and environment facts for `hsiq` across all projects and 
 - **Rust**: `rustc`, `cargo`, `clippy`, `rustfmt`, `rust-analyzer` (`nrust` / `#rust`)
 - Use `direnv` (`.envrc` with `use flake`) for per-project environments, and `, <cmd>` (`comma`) for one-off nixpkgs binaries.
 
+## Knowledge Vault & Project Backlog
+
+- **Obsidian Vault**: `~/Sync/notes` (synced via Tailscale Syncthing across `hsiq`, `vault`, and Pixel 9 Pro XL; backed up daily via Restic).
+- **Layout (Hybrid PARA + Learnings)**: `00-Inbox/` (raw ideas), `10-Projects/` (active/backlog project briefs), `20-Learnings/` (evergreen notes), `30-Areas/` (e.g. `House.md`), `40-Archive/`, `Daily/`, `Weekly/`, and `Templates/`.
+- **CLI**: `note` (`ni` idea, `np` project, `nl` learn, `nd` daily, `nw` weekly, `nc` chores, `ns` search).
+
 ## Global Skills
 
 - **`learn-anything`** (`~/.gemini/config/skills/learn-anything/SKILL.md`): Adaptive interactive tutor (mental models, scaffolded micro-lessons, active recall checks).
 - **`commit-message`** (`~/.gemini/config/skills/commit-message/SKILL.md`): Diff-driven commit message writer with automatic repo style detection.
+- **`vault-projects`** (`~/.gemini/config/skills/vault-projects/SKILL.md`): Read, triage, scope, and track desired projects stored in `~/Sync/notes`.
