@@ -10,6 +10,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
 | `syshealth` | Read-only workstation health dashboard (kernel, Secure Boot, swap/zram, timers, services, Tailscale) |
 | `syshealth --full` | Extended health check including `fwupdmgr get-updates` and recent Restic snapshots (`sudo`) |
+| `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
 | `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
 | `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
 | `y` | Launch Yazi TUI file manager (changes shell directory on exit) |
@@ -20,13 +21,15 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 ## KDE Plasma 6 (`hsiq`)
 
 - **Auto-placed workspaces**: `kitty` (`tmux`) on **1**, `Brave` on **2**, `Kate` on **3** (on demand), `Spotify` on **10 (`0`)**.
+- **Multi-monitor & wallpapers**: Per-monitor bottom panels (screen-filtered taskbars), docked clamshell lid-close support, automatic SDDM layout sync, static laptop screen (`eDP-*` stays pinned on Space `0` when an external monitor is active; workspaces `1–9` switch on the external monitor), and randomized 30m wallpaper rotation (`plasma-workspace-wallpapers`, `cosmic-wallpapers`, `pop-wallpapers`, `gnome-backgrounds`, plus `~/Pictures/wallpapers`).
 - **Modifier**: `Caps Lock` is remapped to `Ctrl`.
 
 | Shortcut | Action |
 | :--- | :--- |
 | `Meta + Return` | Open terminal (`kitty`) |
 | `Meta + B` | Open browser (`brave`) |
-| `Meta + D` | Open launcher (`krunner` — apps, windows, calculator, shell) |
+| `Meta + D` | Open launcher (`vicinae` — Vim navigation; apps, calculator, clipboard, files, emoji, extensions) |
+| `Meta + V` | Open clipboard history (`vicinae`) |
 | `Meta + Space` | Desktop Overview |
 | `Meta + Q` | Close window |
 | `Meta + H / J / K / L` | Focus window left / down / up / right |
@@ -36,6 +39,10 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `Meta + Shift + 1..0` | Move window to virtual desktop 1–10 |
 | `Meta + Ctrl + H / L` | Switch to previous / next desktop |
 | `Meta + Ctrl + Shift + H / L` | Move window to previous / next desktop |
+| `Meta + Alt + H / J / K / L` | Focus screen left / below / above / right |
+| `Meta + Alt + Shift + H / J / K / L` | Move window one screen left / down / up / right |
+| `Meta + O` / `Meta + Shift + O` | Focus next screen / move window to next screen |
+| `Meta + P` | Display mode OSD (Extend / External Only / Laptop Only / Mirror) |
 | `Meta + Esc` | Lock session immediately (also auto-locks on YubiKey unplug or 5m idle) |
 
 ## Tmux & NixVim (`Leader = Space`)

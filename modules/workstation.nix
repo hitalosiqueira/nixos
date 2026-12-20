@@ -247,9 +247,16 @@ in
       # Enable the KDE Plasma Desktop Environment.
       services.displayManager.sddm = {
         enable = true;
-        wayland.enable = lib.mkDefault true;
+        wayland = {
+          enable = lib.mkDefault true;
+          compositor = lib.mkDefault "kwin";
+        };
       };
       services.desktopManager.plasma6.enable = true;
+
+      # Enable I2C for DDC/CI hardware brightness control on external monitors via PowerDevil.
+      hardware.i2c.enable = lib.mkDefault true;
+      users.users.${identity.username}.extraGroups = [ "i2c" ];
 
       # Use native Wayland for Chromium/Brave and Electron apps on Wayland sessions.
       environment.sessionVariables = {
@@ -432,6 +439,30 @@ in
       environment.systemPackages = [ pkgs.pam_u2f ];
     })
 
+    (lib.mkIf
+      (config.services.displayManager.sddm.enable && config.services.desktopManager.plasma6.enable)
+      {
+        systemd.paths.sddm-sync-kwin-outputs = {
+          description = "Watch Plasma KWin output configuration for SDDM sync";
+          wantedBy = [ "multi-user.target" ];
+          pathConfig = {
+            PathChanged = "/home/${identity.username}/.config/kwinoutputconfig.json";
+            Unit = "sddm-sync-kwin-outputs.service";
+          };
+        };
+
+        systemd.services.sddm-sync-kwin-outputs = {
+          description = "Sync Plasma KWin multi-monitor layout to SDDM";
+          wantedBy = [ "multi-user.target" ];
+          unitConfig.ConditionPathExists = "/home/${identity.username}/.config/kwinoutputconfig.json";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.coreutils}/bin/install -D -m 644 -o sddm -g sddm /home/${identity.username}/.config/kwinoutputconfig.json /var/lib/sddm/.config/kwinoutputconfig.json";
+          };
+        };
+      }
+    )
+
     (lib.mkIf cfg.laptop.enable {
       services.power-profiles-daemon.enable = lib.mkDefault true;
       services.upower = {
@@ -440,7 +471,11 @@ in
       };
       services.libinput.enable = lib.mkDefault true;
       services.thermald.enable = lib.mkDefault config.hardware.cpu.intel.updateMicrocode;
-      services.logind.settings.Login.HandleLidSwitch = lib.mkDefault "suspend";
+      services.logind.settings.Login = {
+        HandleLidSwitch = lib.mkDefault "suspend";
+        HandleLidSwitchDocked = lib.mkDefault "ignore";
+        HandleLidSwitchExternalPower = lib.mkDefault "suspend";
+      };
     })
 
     (lib.mkIf cfg.containers.enable {

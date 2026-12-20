@@ -16,6 +16,7 @@ in
     ./git.nix
     ./tmux.nix
     ./plasma.nix
+    ./vicinae.nix
     ./ssh.nix
   ];
 
@@ -55,6 +56,7 @@ in
     enable = true;
     terminal = "kitty";
     browser = "brave";
+    launcher = "vicinae toggle";
     workspaceRules = [
       {
         description = "kitty on workspace 1";
@@ -77,7 +79,7 @@ in
         description = "Spotify on workspace 0";
         windowClass = "Spotify";
         workspace = 0;
-        apply = "force";
+        apply = "initially";
         autostart = "${pkgs.spotify}/share/applications/spotify.desktop";
       }
     ];

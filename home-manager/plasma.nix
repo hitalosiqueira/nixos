@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   inputs,
   ...
 }:
@@ -69,6 +70,507 @@ let
   autostartEntries = lib.filter (entry: entry != null) (
     map (rule: rule.autostart) cfg.workspaceRules
   );
+
+  iconTasksWidget = {
+    iconTasks = {
+      launchers = [ ];
+      behavior.showTasks = {
+        onlyInCurrentScreen = true;
+        onlyInCurrentDesktop = true;
+      };
+    };
+  };
+
+  mkPanel = screenIdx: {
+    location = "bottom";
+    screen = screenIdx;
+    widgets =
+      if screenIdx == 0 then
+        [
+          "local.workspace.indicator"
+          iconTasksWidget
+          "org.kde.plasma.marginsseparator"
+          "org.kde.plasma.systemtray"
+          "org.kde.plasma.digitalclock"
+          "org.kde.plasma.showdesktop"
+        ]
+      else
+        [
+          iconTasksWidget
+          "org.kde.plasma.marginsseparator"
+          "org.kde.plasma.digitalclock"
+        ];
+  };
+
+  wallpaperPaths = [
+    "${pkgs.kdePackages.plasma-workspace-wallpapers}/share/wallpapers"
+    "${pkgs.cosmic-wallpapers}/share/backgrounds"
+    "${pkgs.pop-wallpapers}/share/backgrounds"
+    "${pkgs.gnome-backgrounds}/share/backgrounds"
+    "${config.home.homeDirectory}/Pictures/wallpapers"
+  ]
+  ++ cfg.wallpapers.extraPaths;
+
+  displays = pkgs.writeShellApplication {
+    name = "displays";
+    runtimeInputs = with pkgs; [
+      coreutils
+      jq
+      kdePackages.libkscreen
+    ];
+    text = ''
+      cmd="''${1:-status}"
+      pos="''${2:-below}"
+
+      usage() {
+        cat <<'EOF'
+      Usage: displays [status | extend [below|above|left|right] | external | laptop]
+
+      Quick multi-monitor helper backed by kscreen-doctor (persists per-desk via KWin).
+
+      Commands:
+        status                      Show connected outputs, mode, scale, and position
+        extend [below|above|left|right]
+                                    Enable external monitor(s) as primary + laptop panel (default: below)
+        external                    Enable external monitor(s) only (disable internal laptop panel)
+        laptop                      Enable internal laptop panel only (disable external monitors)
+      EOF
+      }
+
+      json="$(kscreen-doctor -j)"
+
+      case "$cmd" in
+        -h|--help|help)
+          usage
+          exit 0
+          ;;
+        status)
+          printf '%-10s %-9s %-8s %-18s %-6s %s\n' "OUTPUT" "STATE" "PRIMARY" "MODE" "SCALE" "POSITION"
+          printf '%s\n' "$json" | jq -r '
+            .outputs[]
+            | select(.connected)
+            | (.currentModeId as $cid | (.modes[] | select(.id == $cid) | .name) // "unknown") as $mode
+            | [
+                .name,
+                (if .enabled then "enabled" else "disabled" end),
+                (if .priority == 1 and .enabled then "yes" else "no" end),
+                $mode,
+                (.scale | tostring),
+                "\(.pos.x),\(.pos.y)"
+              ]
+            | @tsv
+          ' | while IFS=$'\t' read -r name state primary mode scale position; do
+            printf '%-10s %-9s %-8s %-18s %-6s %s\n' "$name" "$state" "$primary" "$mode" "$scale" "$position"
+          done
+          ;;
+        external)
+          mapfile -t args < <(printf '%s\n' "$json" | jq -r '
+            def best_mode: (.modes | sort_by(.size.width * .size.height, .refreshRate) | last);
+            def logical_w($m; $s): ((($m.size.width / ($s // 1)) + 0.5) | floor);
+
+            ([.outputs[] | select(.connected and (.name | test("^eDP") | not))] | sort_by(.name)) as $exts
+            | ([.outputs[] | select(.connected and (.name | test("^eDP")))]) as $ints
+            | if ($exts | length) == 0 then
+                error("No external monitor connected")
+              else
+                (
+                  reduce range(0; $exts | length) as $i (
+                    { x: 0, cmds: [] };
+                    ($exts[$i]) as $o
+                    | ($o | best_mode) as $m
+                    | .cmds += [
+                        "output.\($o.name).enable",
+                        "output.\($o.name).mode.\($m.id)",
+                        "output.\($o.name).position.\(.x),0",
+                        "output.\($o.name).priority.\($i + 1)"
+                      ]
+                    | .x += logical_w($m; $o.scale)
+                  ) | .cmds[]
+                ),
+                ($ints[] | "output.\(.name).disable")
+              end
+          ')
+          kscreen-doctor "''${args[@]}"
+          ;;
+        laptop)
+          mapfile -t args < <(printf '%s\n' "$json" | jq -r '
+            def best_mode: (.modes | sort_by(.size.width * .size.height, .refreshRate) | last);
+
+            ([.outputs[] | select(.connected and (.name | test("^eDP")))]) as $ints
+            | ([.outputs[] | select(.connected and (.name | test("^eDP") | not))]) as $exts
+            | if ($ints | length) == 0 then
+                error("No internal eDP panel found")
+              else
+                (
+                  $ints[0] as $o
+                  | ($o | best_mode) as $m
+                  | "output.\($o.name).enable",
+                    "output.\($o.name).mode.\($m.id)",
+                    "output.\($o.name).position.0,0",
+                    "output.\($o.name).priority.1"
+                ),
+                ($exts[] | "output.\(.name).disable")
+              end
+          ')
+          kscreen-doctor "''${args[@]}"
+          ;;
+        extend)
+          case "$pos" in
+            below|above|left|right) ;;
+            *)
+              echo "Invalid position: $pos (expected: below, above, left, or right)" >&2
+              exit 1
+              ;;
+          esac
+          mapfile -t args < <(printf '%s\n' "$json" | jq -r --arg pos "$pos" '
+            def best_mode: (.modes | sort_by(.size.width * .size.height, .refreshRate) | last);
+            def logical_w($m; $s): ((($m.size.width / ($s // 1)) + 0.5) | floor);
+            def logical_h($m; $s): ((($m.size.height / ($s // 1)) + 0.5) | floor);
+
+            ([.outputs[] | select(.connected and (.name | test("^eDP") | not))] | sort_by(.name)) as $exts
+            | ([.outputs[] | select(.connected and (.name | test("^eDP")))]) as $ints
+            | if ($exts | length) == 0 or ($ints | length) == 0 then
+                error("extend requires both an internal panel and at least one external monitor")
+              else
+                ($ints[0]) as $int
+                | ($int | best_mode) as $im
+                | logical_w($im; $int.scale) as $iw
+                | logical_h($im; $int.scale) as $ih
+                | ($exts[0] | best_mode) as $em0
+                | logical_w($em0; $exts[0].scale) as $ew0
+                | logical_h($em0; $exts[0].scale) as $eh0
+                | (if $pos == "left" then $iw else 0 end) as $ext_start_x
+                | (if $pos == "above" then $ih else 0 end) as $ext_start_y
+                | (
+                    reduce range(0; $exts | length) as $i (
+                      { x: $ext_start_x, cmds: [] };
+                      ($exts[$i]) as $o
+                      | ($o | best_mode) as $m
+                      | .cmds += [
+                          "output.\($o.name).enable",
+                          "output.\($o.name).mode.\($m.id)",
+                          "output.\($o.name).position.\(.x),\($ext_start_y)",
+                          "output.\($o.name).priority.\($i + 1)"
+                        ]
+                      | .x += logical_w($m; $o.scale)
+                    )
+                  ) as $ext_layout
+                | (
+                    if $pos == "below" then
+                      { x: ([0, (($ew0 - $iw) / 2 | floor)] | max), y: $eh0 }
+                    elif $pos == "above" then
+                      { x: ([0, (($ew0 - $iw) / 2 | floor)] | max), y: 0 }
+                    elif $pos == "left" then
+                      { x: 0, y: 0 }
+                    else
+                      { x: $ext_layout.x, y: 0 }
+                    end
+                  ) as $int_pos
+                | $ext_layout.cmds[],
+                  "output.\($int.name).enable",
+                  "output.\($int.name).mode.\($im.id)",
+                  "output.\($int.name).position.\($int_pos.x),\($int_pos.y)",
+                  "output.\($int.name).priority.\(($exts | length) + 1)"
+              end
+          ')
+          kscreen-doctor "''${args[@]}"
+          ;;
+        *)
+          echo "Unknown command: $cmd" >&2
+          usage >&2
+          exit 1
+          ;;
+      esac
+    '';
+  };
+
+  workspaceIndicatorPlasmoid =
+    let
+      metadata = pkgs.writeText "metadata.json" (
+        builtins.toJSON {
+          KPackageStructure = "Plasma/Applet";
+          KPlugin = {
+            Id = "local.workspace.indicator";
+            Name = "Current Workspace Number";
+            Description = "Minimal indicator displaying only the current virtual desktop number.";
+            Category = "Windows and Tasks";
+            EnabledByDefault = true;
+            FormFactors = [ "desktop" ];
+            Icon = "org.kde.plasma.pager";
+            Version = "1.0";
+            License = "MIT";
+          };
+          "X-Plasma-API-Minimum-Version" = "6.0";
+        }
+      );
+      mainQml = pkgs.writeText "main.qml" ''
+        import QtQuick
+        import QtQuick.Layouts
+        import org.kde.kirigami as Kirigami
+        import org.kde.plasma.components as PlasmaComponents
+        import org.kde.plasma.plasmoid
+        import org.kde.taskmanager 0.1 as TaskManager
+
+        PlasmoidItem {
+            id: root
+
+            preferredRepresentation: fullRepresentation
+
+            TaskManager.VirtualDesktopInfo {
+                id: virtualDesktopInfo
+            }
+
+            readonly property int currentIndex: virtualDesktopInfo.desktopIds.indexOf(virtualDesktopInfo.currentDesktop)
+            readonly property string currentLabel: {
+                if (currentIndex >= 0 && currentIndex < virtualDesktopInfo.desktopNames.length) {
+                    return virtualDesktopInfo.desktopNames[currentIndex];
+                }
+                return currentIndex >= 0 ? String(currentIndex + 1) : "1";
+            }
+
+            fullRepresentation: Item {
+                implicitWidth: Math.max(badge.width + Kirigami.Units.smallSpacing * 2, Kirigami.Units.gridUnit * 2)
+                implicitHeight: Kirigami.Units.gridUnit * 1.6
+                Layout.minimumWidth: implicitWidth
+                Layout.preferredWidth: implicitWidth
+                Layout.fillHeight: true
+
+                Rectangle {
+                    id: badge
+                    anchors.centerIn: parent
+                    width: Math.max(label.implicitWidth + Kirigami.Units.smallSpacing * 4, Kirigami.Units.gridUnit * 1.6)
+                    height: Math.max(Kirigami.Units.gridUnit * 1.4, label.implicitHeight + Kirigami.Units.smallSpacing * 2)
+                    radius: Kirigami.Units.cornerRadius
+                    color: Qt.alpha(Kirigami.Theme.highlightColor, 0.25)
+                    border.width: 1
+                    border.color: Qt.alpha(Kirigami.Theme.highlightColor, 0.65)
+
+                    PlasmaComponents.Label {
+                        id: label
+                        anchors.centerIn: parent
+                        text: root.currentLabel
+                        font.bold: true
+                        color: Kirigami.Theme.textColor
+                    }
+                }
+
+                WheelHandler {
+                    onWheel: function(event) {
+                        const count = virtualDesktopInfo.desktopIds.length;
+                        if (count <= 1 || root.currentIndex < 0) {
+                            return;
+                        }
+                        const delta = event.angleDelta.y < 0 ? 1 : -1;
+                        const next = (root.currentIndex + delta + count) % count;
+                        virtualDesktopInfo.requestActivate(virtualDesktopInfo.desktopIds[next]);
+                    }
+                }
+            }
+        }
+      '';
+    in
+    pkgs.runCommand "plasma-workspace-indicator" { } ''
+      pkg="$out/share/plasma/plasmoids/local.workspace.indicator"
+      install -D -m 644 ${metadata} "$pkg/metadata.json"
+      install -D -m 644 ${mainQml} "$pkg/contents/ui/main.qml"
+    '';
+
+  stickyLaptopScreenScript =
+    let
+      metadata = pkgs.writeText "metadata.json" (
+        builtins.toJSON {
+          KPlugin = {
+            Id = "sticky-laptop-screen";
+            Name = "Static Laptop Screen";
+            Description = "Keep eDP-* static across workspace switches when an external monitor is connected, backed by Space ${toString cfg.staticLaptopScreen.defaultWorkspace}.";
+            Version = "1.0";
+            License = "MIT";
+          };
+          "X-Plasma-API" = "javascript";
+          "X-Plasma-MainScript" = "code/main.js";
+          KPackageStructure = "KWin/Script";
+        }
+      );
+      mainJs = pkgs.writeText "main.js" ''
+        const DEFAULT_DESKTOP_ID = "Desktop_${toString (workspaceToDesktopIndex cfg.staticLaptopScreen.defaultWorkspace)}";
+        const DEFAULT_DESKTOP_NAME = "${toString cfg.staticLaptopScreen.defaultWorkspace}";
+        const pinnedByScript = new Set();
+        const hookedWindows = new Set();
+        let lastNonDefaultDesktop = null;
+        let updating = false;
+
+        function isManagedWindow(w) {
+            return Boolean(
+                w &&
+                w.normalWindow &&
+                !w.desktopWindow &&
+                !w.dock &&
+                !w.skipTaskbar &&
+                !w.specialWindow
+            );
+        }
+
+        function getScreenState() {
+            const screens = workspace.screens || [];
+            let internalScreen = null;
+            const externalScreens = [];
+            for (const s of screens) {
+                if (!s || !s.name) {
+                    continue;
+                }
+                if (s.name.startsWith("eDP")) {
+                    internalScreen = s;
+                } else {
+                    externalScreens.push(s);
+                }
+            }
+            return {
+                internalScreen,
+                externalScreens,
+                dualMode: Boolean(internalScreen && externalScreens.length > 0),
+            };
+        }
+
+        function getDefaultDesktop() {
+            const desktops = workspace.desktops || [];
+            for (const d of desktops) {
+                if (d && (d.id === DEFAULT_DESKTOP_ID || d.name === DEFAULT_DESKTOP_NAME)) {
+                    return d;
+                }
+            }
+            return desktops.length > 0 ? desktops[desktops.length - 1] : null;
+        }
+
+        function isOnDefaultDesktopOnly(w, defaultDesktop) {
+            if (!defaultDesktop || w.onAllDesktops) {
+                return false;
+            }
+            const ds = w.desktops || [];
+            return ds.length === 1 && ds[0] === defaultDesktop;
+        }
+
+        function syncWindow(w, state) {
+            if (updating || !isManagedWindow(w)) {
+                return;
+            }
+            const s = state || getScreenState();
+            const defaultDesktop = getDefaultDesktop();
+            updating = true;
+            try {
+                if (s.dualMode) {
+                    if (w.output === s.internalScreen) {
+                        if (!w.onAllDesktops) {
+                            w.onAllDesktops = true;
+                        }
+                        pinnedByScript.add(w);
+                    } else if (isOnDefaultDesktopOnly(w, defaultDesktop)) {
+                        workspace.sendClientToScreen(w, s.internalScreen);
+                        w.onAllDesktops = true;
+                        pinnedByScript.add(w);
+                    } else if (pinnedByScript.has(w)) {
+                        pinnedByScript.delete(w);
+                        if (w.onAllDesktops) {
+                            w.onAllDesktops = false;
+                        }
+                    }
+                } else if (pinnedByScript.has(w)) {
+                    pinnedByScript.delete(w);
+                    if (defaultDesktop) {
+                        w.onAllDesktops = false;
+                        w.desktops = [defaultDesktop];
+                    } else if (w.onAllDesktops) {
+                        w.onAllDesktops = false;
+                    }
+                }
+            } finally {
+                updating = false;
+            }
+        }
+
+        function hookWindow(w) {
+            if (!w || hookedWindows.has(w)) {
+                return;
+            }
+            hookedWindows.add(w);
+            if (w.outputChanged) {
+                w.outputChanged.connect(() => syncWindow(w));
+            }
+            if (w.desktopsChanged) {
+                w.desktopsChanged.connect(() => syncWindow(w));
+            }
+            syncWindow(w);
+        }
+
+        function focusInternalScreen(internalScreen) {
+            if (!internalScreen) {
+                return;
+            }
+            let topWindow = null;
+            for (const w of workspace.windowList()) {
+                if (isManagedWindow(w) && w.output === internalScreen && !w.minimized) {
+                    if (!topWindow || w.stackingOrder > topWindow.stackingOrder) {
+                        topWindow = w;
+                    }
+                }
+            }
+            if (topWindow) {
+                workspace.activeWindow = topWindow;
+            }
+        }
+
+        function enforceExternalWorkspaces(state, focusInternal) {
+            const s = state || getScreenState();
+            const defaultDesktop = getDefaultDesktop();
+            if (!defaultDesktop) {
+                return;
+            }
+            const current = workspace.currentDesktop;
+            if (current && current !== defaultDesktop) {
+                lastNonDefaultDesktop = current;
+                return;
+            }
+            if (!s.dualMode) {
+                return;
+            }
+            const fallback =
+                (lastNonDefaultDesktop && lastNonDefaultDesktop !== defaultDesktop
+                    ? lastNonDefaultDesktop
+                    : (workspace.desktops || []).find((d) => d && d !== defaultDesktop)) || null;
+            if (fallback) {
+                workspace.currentDesktop = fallback;
+            }
+            if (focusInternal) {
+                focusInternalScreen(s.internalScreen);
+            }
+        }
+
+        function syncAllWindows() {
+            const state = getScreenState();
+            for (const w of workspace.windowList()) {
+                hookWindow(w);
+                syncWindow(w, state);
+            }
+            enforceExternalWorkspaces(state, false);
+        }
+
+        workspace.windowAdded.connect(hookWindow);
+        workspace.windowRemoved.connect((w) => {
+            pinnedByScript.delete(w);
+            hookedWindows.delete(w);
+        });
+        workspace.screensChanged.connect(syncAllWindows);
+        workspace.currentDesktopChanged.connect(() => {
+            enforceExternalWorkspaces(null, true);
+        });
+
+        syncAllWindows();
+      '';
+    in
+    pkgs.runCommand "kwin-sticky-laptop-screen" { } ''
+      pkg="$out/share/kwin/scripts/sticky-laptop-screen"
+      install -D -m 644 ${metadata} "$pkg/metadata.json"
+      install -D -m 644 ${mainJs} "$pkg/contents/code/main.js"
+    '';
 in
 {
   imports = [
@@ -90,12 +592,57 @@ in
 
     launcher = lib.mkOption {
       type = lib.types.str;
-      default = "krunner";
+      default = "vicinae toggle";
+    };
+
+    clipboard = lib.mkOption {
+      type = lib.types.str;
+      default = "vicinae deeplink vicinae://launch/clipboard/history";
     };
 
     workspaces = lib.mkOption {
       type = lib.types.int;
       default = 10;
+    };
+
+    maxMonitors = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 3;
+      description = "Number of monitor slots to pre-create declarative Plasma panels for.";
+    };
+
+    staticLaptopScreen = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Keep eDP-* static across workspace switches when an external monitor is active, using defaultWorkspace as its backing space.";
+      };
+
+      defaultWorkspace = lib.mkOption {
+        type = lib.types.ints.between 0 9;
+        default = 0;
+        description = "Workspace number (0 = Desktop_10) mapped to the static laptop screen in dual-monitor mode.";
+      };
+    };
+
+    wallpapers = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable randomized Plasma wallpaper slideshow across curated nixpkgs collections and ~/Pictures/wallpapers.";
+      };
+
+      interval = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 1800;
+        description = "Wallpaper rotation interval in seconds (default: 1800 / 30 minutes).";
+      };
+
+      extraPaths = lib.mkOption {
+        type = lib.types.listOf lib.types.path;
+        default = [ ];
+        description = "Additional wallpaper directories to include in the slideshow rotation.";
+      };
     };
 
     workspaceRules = lib.mkOption {
@@ -150,6 +697,39 @@ in
       entries = autostartEntries;
     };
 
+    home.packages = [
+      displays
+      workspaceIndicatorPlasmoid
+    ]
+    ++ lib.optional cfg.staticLaptopScreen.enable stickyLaptopScreenScript;
+
+    home.activation.ensureWallpaperDir = lib.mkIf cfg.wallpapers.enable (
+      lib.hm.dag.entryBefore [ "configure-plasma" ] ''
+        run mkdir -p "${config.home.homeDirectory}/Pictures/wallpapers"
+      ''
+    );
+
+    home.activation.refreshPlasmaSycoca =
+      lib.hm.dag.entryAfter
+        [
+          "configure-plasma"
+          "installPackages"
+        ]
+        ''
+          uid="$(id -u)"
+          runtime_dir="/run/user/$uid"
+          if [ -S "$runtime_dir/bus" ]; then
+            XDG_RUNTIME_DIR="$runtime_dir" \
+              DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus" \
+              run --silence ${pkgs.systemd}/bin/systemd-run --user --wait --collect \
+                ${lib.getExe' pkgs.kdePackages.kservice "kbuildsycoca6"} --noincremental || true
+            XDG_RUNTIME_DIR="$runtime_dir" \
+              DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus" \
+              run --silence ${pkgs.systemd}/bin/busctl --user call \
+                org.kde.KWin /KWin org.kde.KWin reconfigure || true
+          fi
+        '';
+
     programs.plasma = {
       enable = true;
 
@@ -161,14 +741,43 @@ in
         timeout = 5;
         passwordRequired = true;
         passwordRequiredDelay = 0;
+        appearance.wallpaperSlideShow = lib.mkIf cfg.wallpapers.enable {
+          path = wallpaperPaths;
+          inherit (cfg.wallpapers) interval;
+        };
       };
 
       workspace = {
         lookAndFeel = "org.kde.breezedark.desktop";
+        wallpaperFillMode = lib.mkIf cfg.wallpapers.enable "preserveAspectCrop";
+        wallpaperSlideShow = lib.mkIf cfg.wallpapers.enable {
+          path = wallpaperPaths;
+          inherit (cfg.wallpapers) interval;
+        };
       };
 
-      configFile.kdeglobals.KDE = {
-        AnimationDurationFactor = 0;
+      panels = map mkPanel (lib.range 0 (cfg.maxMonitors - 1));
+
+      powerdevil = {
+        AC = {
+          autoSuspend.action = "nothing";
+          powerButtonAction = "nothing";
+          whenLaptopLidClosed = "sleep";
+          inhibitLidActionWhenExternalMonitorConnected = true;
+        };
+        battery = {
+          whenLaptopLidClosed = "sleep";
+          inhibitLidActionWhenExternalMonitorConnected = true;
+        };
+      };
+
+      configFile.kdeglobals = {
+        KDE = {
+          AnimationDurationFactor = 0;
+        };
+        KScreen = {
+          XwaylandClientsScale = true;
+        };
       };
 
       shortcuts.org_kde_powerdevil = {
@@ -198,13 +807,34 @@ in
         "Window One Desktop to the Left" = "Meta+Ctrl+Shift+H";
         "Window One Desktop to the Right" = "Meta+Ctrl+Shift+L";
 
+        # Multi-monitor focus & window movement (Alt = screen layer)
+        "Switch to Screen to the Left" = "Meta+Alt+H";
+        "Switch to Screen Below" = "Meta+Alt+J";
+        "Switch to Screen Above" = "Meta+Alt+K";
+        "Switch to Screen to the Right" = "Meta+Alt+L";
+        "Switch to Next Screen" = "Meta+O";
+        "Switch to Previous Screen" = "";
+
+        "Window One Screen to the Left" = "Meta+Alt+Shift+H";
+        "Window One Screen Down" = "Meta+Alt+Shift+J";
+        "Window One Screen Up" = "Meta+Alt+Shift+K";
+        "Window One Screen to the Right" = "Meta+Alt+Shift+L";
+        "Window to Next Screen" = "Meta+Shift+O";
+        "Window to Previous Screen" = "";
+
         "Show Desktop" = "";
         "Move Window Left" = "";
         "Move Window Right" = "";
         "Move Window Up" = "";
         "Move Window Down" = "";
       };
-      shortcuts.plasmashell = taskManagerUnbinds;
+      shortcuts.plasmashell = taskManagerUnbinds // {
+        "show-on-mouse-pos" = "";
+      };
+      shortcuts."services/org.kde.krunner.desktop" = {
+        "_launch" = [ ];
+        "RunClipboard" = [ ];
+      };
       shortcuts.ksmserver = {
         "Lock Session" = [
           "Meta+Esc"
@@ -233,35 +863,32 @@ in
           key = "Meta+D";
           command = cfg.launcher;
         };
-      };
 
-      configFile.krunnerrc = {
-        General = {
-          FreeFloating = true;
-          historyBehavior = "Disabled";
-        };
-
-        Plugins = {
-          browserhistoryEnabled = false;
-          browsertabsEnabled = false;
-          calculatorEnabled = true;
-          krunner_appstreamEnabled = true;
-          krunner_bookmarksrunnerEnabled = false;
-          krunner_katesessionsEnabled = false;
-          krunner_konsoleprofilesEnabled = false;
-          krunner_locationsrunnerEnabled = false;
-          krunner_recentdocumentsEnabled = false;
-          krunner_sessionsEnabled = false;
-          krunner_shellEnabled = true;
-          krunner_systemsettingsEnabled = true;
-          krunner_webshortcutsEnabled = false;
-          windowsEnabled = true;
+        clipboard = {
+          name = "Clipboard History";
+          key = "Meta+V";
+          command = cfg.clipboard;
         };
       };
 
-      kwin.virtualDesktops = {
-        names = map (k: k.key) desktopKeys;
-        rows = 1;
+      kwin = {
+        virtualDesktops = {
+          names = map (k: k.key) desktopKeys;
+          rows = 1;
+        };
+        nightLight = {
+          enable = true;
+          mode = "times";
+          time = {
+            morning = "07:00";
+            evening = "20:00";
+          };
+          temperature = {
+            day = 6500;
+            night = 4000;
+          };
+          transitionTime = 30;
+        };
       };
 
       window-rules = map (rule: {
@@ -290,6 +917,15 @@ in
         Windows = {
           BorderlessMaximizedWindows = false;
           Placement = "Maximizing";
+          SeparateScreenFocus = true;
+          ActiveMouseScreen = false;
+        };
+        EdgeBarrier = {
+          EdgeBarrier = 0;
+          CornerBarrier = false;
+        };
+        Plugins = lib.mkIf cfg.staticLaptopScreen.enable {
+          sticky-laptop-screenEnabled = true;
         };
       };
     };
