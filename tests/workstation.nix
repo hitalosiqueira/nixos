@@ -85,6 +85,7 @@ pkgs.testers.runNixOSTest {
     assert implicit_target == "block", f"Unexpected USBGuard ImplicitPolicyTarget: {implicit_target}"
     usbguard_rules = hsiq.succeed("usbguard list-rules")
     assert "09:00:*" in usbguard_rules, usbguard_rules
+    assert "09:00:* 09:00:*" in usbguard_rules, usbguard_rules
     assert "1050:0407" in usbguard_rules, usbguard_rules
     assert "046d:c548" in usbguard_rules, usbguard_rules
 

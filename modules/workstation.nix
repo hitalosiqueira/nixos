@@ -569,8 +569,9 @@ in
         ];
         rules = lib.concatStringsSep "\n" (
           lib.filter (s: s != "") [
-            # Allow USB hubs (devices behind the hub are still evaluated individually).
+            # Allow single-interface and multi-TT USB hubs (devices behind hubs are still evaluated individually).
             "allow with-interface equals { 09:00:* }"
+            "allow with-interface equals { 09:00:* 09:00:* }"
             (lib.optionalString cfg.yubikey.enable "allow id 1050:0407")
             cfg.usbguard.rules
           ]

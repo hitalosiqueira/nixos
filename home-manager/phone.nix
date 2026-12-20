@@ -4,6 +4,7 @@ let
     name = "phone";
     runtimeInputs = with pkgs; [
       android-tools
+      avahi
       coreutils
       gawk
       gnugrep
@@ -42,18 +43,26 @@ let
         adb devices | awk 'NR>1 && $2=="device" && $1 !~ /:/ { found=1 } END { exit !found }'
       }
 
+      discover_wifi_target() {
+        avahi-browse -rtp _adb-tls-connect._tcp 2>/dev/null \
+          | awk -F';' '$1=="=" && $3=="IPv4" && $8!="" && $9!="" { print $8 ":" $9; exit }' || true
+      }
+
       ensure_wifi_connected() {
         if adb devices | awk 'NR>1 && $2=="device" && $1 ~ /:/ { found=1 } END { exit !found }'; then
           return 0
         fi
-        if [[ -r "$PHONE_TARGET_FILE" ]]; then
-          local target
+        local target=""
+        target="$(discover_wifi_target)"
+        if [[ -z "$target" && -r "$PHONE_TARGET_FILE" ]]; then
           target="$(tr -d '[:space:]' < "$PHONE_TARGET_FILE")"
-          if [[ -n "$target" ]]; then
-            echo "==> Connecting wireless ADB ($target)..."
-            adb connect "$target" >/dev/null
-            return 0
-          fi
+        fi
+        if [[ -n "$target" ]]; then
+          mkdir -p "$PHONE_CONFIG_DIR"
+          printf '%s\n' "$target" > "$PHONE_TARGET_FILE"
+          echo "==> Connecting wireless ADB ($target)..."
+          adb connect "$target" >/dev/null
+          return 0
         fi
         return 1
       }
@@ -121,11 +130,14 @@ let
 
       cmd_connect() {
         local target="''${1:-}"
+        if [[ -z "$target" ]]; then
+          target="$(discover_wifi_target)"
+        fi
         if [[ -z "$target" && -r "$PHONE_TARGET_FILE" ]]; then
           target="$(tr -d '[:space:]' < "$PHONE_TARGET_FILE")"
         fi
         if [[ -z "$target" ]]; then
-          echo "Usage: phone connect <host:port>" >&2
+          echo "Usage: phone connect [host:port] (auto-discovers via mDNS when omitted)" >&2
           return 1
         fi
         mkdir -p "$PHONE_CONFIG_DIR"
@@ -147,7 +159,13 @@ let
           local model android_ver batt
           model="$(adb shell getprop ro.product.model 2>/dev/null | tr -d '\r' || echo '?')"
           android_ver="$(adb shell getprop ro.build.version.release 2>/dev/null | tr -d '\r' || echo '?')"
-          batt="$(adb shell dumpsys battery 2>/dev/null | awk '/level:/ {lvl=$2} /status:/ {st=$2} END {printf "%s%% (status %s)", lvl, st}' || echo '?')"
+          batt="$(adb shell dumpsys battery 2>/dev/null | tr -d '\r' | awk '
+            /^[[:space:]]*level:/ { lvl=$2 }
+            /^[[:space:]]*status:/ { st=$2 }
+            END {
+              s = (st==2 ? "Charging" : st==3 ? "Discharging" : st==4 ? "Not charging" : st==5 ? "Full" : "Unknown")
+              printf "%s%% (%s)", lvl, s
+            }' || echo '?')"
           printf 'Model:     %s (Android %s)\n' "$model" "$android_ver"
           printf 'Battery:   %s\n' "$batt"
         fi
