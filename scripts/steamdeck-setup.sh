@@ -451,6 +451,23 @@ if [[ -d "$HOME/.local/share/Steam/userdata" ]]; then
   done < <(find "$HOME/.local/share/Steam/userdata" -type d -path '*/760/remote/*/screenshots' -print0 2>/dev/null)
 fi
 
+shopt -s nullglob
+for emu_dir in "$HOME/Emulation" /run/media/deck/*/Emulation; do
+  [[ -d "$emu_dir" ]] || continue
+  if [[ -d "${emu_dir}/saves" ]]; then
+    echo "==> Harvesting EmuDeck saves from ${emu_dir}/saves..."
+    mkdir -p "${SYNC_ROOT}/emulation/saves"
+    rsync -aL --max-size=50m "${emu_dir}/saves/" "${SYNC_ROOT}/emulation/saves/" || true
+  fi
+  if [[ -d "${emu_dir}/bios" ]]; then
+    echo "==> Harvesting EmuDeck BIOS from ${emu_dir}/bios..."
+    mkdir -p "${SYNC_ROOT}/emulation/bios"
+    rsync -aL --max-size=50m "${emu_dir}/bios/" "${SYNC_ROOT}/emulation/bios/" || true
+  fi
+done
+shopt -u nullglob
+
+date -u +%Y-%m-%dT%H:%M:%SZ > "${SYNC_ROOT}/.last-harvest"
 echo "==> Harvest complete."
 HARVEST_EOF
   chmod 755 "$HOME/.local/bin/deck-harvest"

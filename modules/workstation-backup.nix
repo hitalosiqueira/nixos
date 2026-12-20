@@ -35,13 +35,13 @@ let
     text = ''
       NTFY_URL="$(cat "${effectiveUrlFile}")"
       RESTIC_BIN="/run/current-system/sw/bin/restic-workstation"
+      NOW_EPOCH="$(date +%s)"
 
       WARN=""
       if [ -x "$RESTIC_BIN" ]; then
         SNAP_TIME="$("$RESTIC_BIN" --no-lock --cache-dir /var/cache/workstation-backup-check snapshots --latest 1 --json 2>/dev/null | jq -r '.[0].time // empty' || true)"
         if [ -n "$SNAP_TIME" ]; then
           SNAP_EPOCH="$(date -d "$SNAP_TIME" +%s 2>/dev/null || echo 0)"
-          NOW_EPOCH="$(date +%s)"
           AGE_HOURS=$(( (NOW_EPOCH - SNAP_EPOCH) / 3600 ))
           if [ "$SNAP_EPOCH" -eq 0 ] || [ "$AGE_HOURS" -gt ${toString cfg.freshnessCheck.maxBackupAgeHours} ]; then
             WARN="''${WARN}- Latest workstation Restic snapshot is ''${AGE_HOURS}h old (last: ''${SNAP_TIME}, threshold: ${toString cfg.freshnessCheck.maxBackupAgeHours}h)."$'\n'
@@ -57,6 +57,18 @@ let
       if [ -n "$DISK_PCT" ] && [ "$DISK_PCT" -ge ${toString cfg.freshnessCheck.diskWarnPercent} ]; then
         WARN="''${WARN}- Root disk usage is ''${DISK_PCT}% (threshold: ${toString cfg.freshnessCheck.diskWarnPercent}%)."$'\n'
       fi
+
+      ${lib.concatMapStringsSep "\n" (stamp: ''
+        if [ -f ${lib.escapeShellArg stamp.path} ]; then
+          STAMP_EPOCH="$(stat -c %Y ${lib.escapeShellArg stamp.path} 2>/dev/null || echo 0)"
+          STAMP_AGE_HOURS=$(( (NOW_EPOCH - STAMP_EPOCH) / 3600 ))
+          if [ "$STAMP_EPOCH" -eq 0 ] || [ "$STAMP_AGE_HOURS" -gt ${toString stamp.maxAgeHours} ]; then
+            WARN="''${WARN}- ${stamp.label} is ''${STAMP_AGE_HOURS}h old (file: ${stamp.path}, threshold: ${toString stamp.maxAgeHours}h)."$'\n'
+          fi
+        else
+          WARN="''${WARN}- ${stamp.label} stamp file missing (${stamp.path})."$'\n'
+        fi
+      '') cfg.freshnessCheck.stampFiles}
 
       if [ -n "$WARN" ]; then
         curl -fsS \
@@ -157,6 +169,11 @@ in
         "**/.direnv"
         "**/result"
         "*.iso"
+        "*.chd"
+        "*.nsp"
+        "*.xci"
+        "*.rvz"
+        "*.wua"
       ];
       description = "Glob patterns excluded from the workstation Restic backup.";
     };
@@ -212,6 +229,32 @@ in
         type = lib.types.ints.between 1 100;
         default = 85;
         description = "Send an alert when root disk usage meets or exceeds this percentage.";
+      };
+
+      stampFiles = lib.mkOption {
+        type = lib.types.listOf (
+          lib.types.submodule {
+            options = {
+              path = lib.mkOption {
+                type = lib.types.str;
+                description = "Path to a stamp file whose mtime is checked for freshness.";
+              };
+
+              label = lib.mkOption {
+                type = lib.types.str;
+                description = "Human-readable label included in ntfy.sh alerts.";
+              };
+
+              maxAgeHours = lib.mkOption {
+                type = lib.types.ints.positive;
+                default = 336;
+                description = "Send an alert if the stamp file is missing or older than this many hours.";
+              };
+            };
+          }
+        );
+        default = [ ];
+        description = "Optional external sync/harvest stamp files checked for freshness alongside the Restic snapshot.";
       };
     };
   };
@@ -317,7 +360,7 @@ in
           PrivateTmp = true;
           PrivateDevices = true;
           ProtectSystem = "strict";
-          ProtectHome = true;
+          ProtectHome = if cfg.freshnessCheck.stampFiles != [ ] then "read-only" else true;
           ProtectKernelTunables = true;
           ProtectKernelModules = true;
           ProtectControlGroups = true;

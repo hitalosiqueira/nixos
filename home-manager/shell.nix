@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   catppuccinMocha = pkgs.catppuccin.override {
     variant = "mocha";
@@ -354,12 +354,17 @@ in
         }
       ];
 
-      initContent = ''
-        [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
-        if command -v tmux >/dev/null 2>&1; then
-          [[ -z "$TMUX" && -t 0 && -z "$INSIDE_EMACS" && "''${TERM_PROGRAM:-}" != "vscode" ]] && exec tmux new-session -A -s main
-        fi
-      '';
+      initContent = lib.mkMerge [
+        (lib.mkOrder 550 ''
+          fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
+        '')
+        ''
+          [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+          if command -v tmux >/dev/null 2>&1; then
+            [[ -z "$TMUX" && -t 0 && -z "$INSIDE_EMACS" && "''${TERM_PROGRAM:-}" != "vscode" ]] && exec tmux new-session -A -s main
+          fi
+        ''
+      ];
 
       shellAliases = {
         update = "nh os switch ~/nixos";
@@ -371,6 +376,8 @@ in
         deck-status = "deck status";
         deck-mount = "deck mount";
         deck-umount = "deck umount";
+        phone-mirror = "phone mirror";
+        phone-status = "phone status";
         ngo = "nix develop ~/nixos#go";
         npy = "nix develop ~/nixos#python";
         nnode = "nix develop ~/nixos#node";

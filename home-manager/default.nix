@@ -19,6 +19,7 @@ in
     ./vicinae.nix
     ./ssh.nix
     ./steamdeck.nix
+    ./phone.nix
   ];
 
   home.username = identity.username;

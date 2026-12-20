@@ -227,6 +227,12 @@ in
       default = false;
       description = "Allow Deskflow KVM & clipboard sharing (TCP 24800) over Tailscale only.";
     };
+
+    kdeconnect.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Enable KDE Connect for phone notifications, clipboard, and file sharing (opens TCP/UDP 1714-1764).";
+    };
   };
 
   config = lib.mkMerge [
@@ -627,6 +633,10 @@ in
       networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
         24800
       ];
+    })
+
+    (lib.mkIf cfg.kdeconnect.enable {
+      programs.kdeconnect.enable = true;
     })
   ];
 }

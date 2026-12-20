@@ -8,7 +8,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | :--- | :--- |
 | `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
-| `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`) |
+| `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
+| `phone <cmd>` (`phone-mirror`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
 | `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
 | `syshealth` / `syshealth --full` / `--deck` | Read-only workstation health dashboard (`--full` adds `fwupdmgr` & Restic; `--deck` adds Steam Deck status) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
@@ -77,7 +78,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check UEFI Secure Boot status | `sudo sbctl status` / `sudo sbctl verify` |
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
-| Mirror Android screen | `scrcpy` |
+| Mirror / manage Android (`pixel-9-pro-xl`) | `phone mirror` (or Vicinae → `Mirror Pixel 9 Pro XL`), `phone pair <ip:port>`, `phone connect`, `phone status`, `phone push`/`pull`, `phone screenshot`, plus KDE Connect tray |
 
 ## Steam Deck (SteamOS)
 
@@ -89,7 +90,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Manual Sunshine control on Deck | `stream-on` / `stream-off` / `stream-status` |
 | Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`) |
 | Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair` |
-| Run Ludusavi save + screenshot harvest now | `deck harvest` (runs daily via `deck-harvest.timer` → `~/Sync/steamdeck`) |
+| Run Ludusavi + EmuDeck + screenshot harvest now | `deck harvest` (runs daily via `deck-harvest.timer` → `~/Sync/steamdeck`, monitored via `.last-harvest`) |
 | Mount / unmount Deck storage (`sshfs`) | `deck mount [path]` / `deck umount` (`~/Mounts/steamdeck`) |
 | Fast file transfer (`rsync`) | `deck push <src...> [dst]` / `deck pull <src> [dst]` |
 | Switch Game Mode / Desktop Mode | `deck mode gaming` / `deck mode desktop` |

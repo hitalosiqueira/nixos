@@ -454,4 +454,54 @@ in
     terminal = false;
     categories = [ "Game" ];
   };
+
+  xdg.dataFile."zsh/site-functions/_deck".text = ''
+    #compdef deck
+
+    local -a commands
+    commands=(
+      'stream:Start Sunshine on Deck and launch Moonlight'
+      'status:Show Steam Deck health and SteamOS drift check'
+      'sync-pair:Auto-pair Syncthing between hsiq and Steam Deck'
+      'harvest:Trigger immediate Ludusavi, EmuDeck, and screenshot harvest'
+      'mount:Mount Steam Deck filesystem via sshfs'
+      'umount:Unmount ~/Mounts/steamdeck'
+      'push:Copy files to Steam Deck via rsync'
+      'pull:Copy files from Steam Deck via rsync'
+      'mode:Switch between Desktop Mode and Game Mode'
+      'sleep:Suspend the Steam Deck'
+      'reboot:Reboot the Steam Deck'
+      'poweroff:Power off the Steam Deck'
+      'wake:Send Wake-on-LAN magic packet to docked Deck'
+      'vpn:Toggle Tailscale exit-node routing through vault'
+    )
+
+    if (( CURRENT == 2 )); then
+      _describe 'deck command' commands
+      return
+    fi
+
+    case "$words[2]" in
+      stream)
+        _arguments \
+          '--lan[Force LAN streaming via steamdeck.local]' \
+          '--tailscale[Force streaming over Tailscale]' \
+          '--gui[Open Moonlight GUI instead of direct stream]' \
+          '--no-stop[Keep Sunshine running after Moonlight exits]'
+        ;;
+      mode)
+        local -a modes
+        modes=('desktop:Switch to KDE Desktop Mode' 'gaming:Switch to Gamescope Game Mode')
+        _describe 'session mode' modes
+        ;;
+      vpn)
+        local -a actions
+        actions=('on:Route Deck through vault exit node' 'off:Disable exit node' 'status:Show exit node status')
+        _describe 'vpn action' actions
+        ;;
+      push)
+        _files
+        ;;
+    esac
+  '';
 }

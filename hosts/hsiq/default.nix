@@ -22,6 +22,7 @@
     secureBoot.enable = true;
     syncthing.enable = true;
     steamdeck.deskflow.enable = true;
+    kdeconnect.enable = true;
     usbguard = {
       enable = true;
       rules = ''
@@ -40,6 +41,13 @@
     enable = true;
     repository = "rclone:gdrive:hsiq-restic";
     extraPaths = [ "/home/hsiq/Sync/steamdeck" ];
+    freshnessCheck.stampFiles = [
+      {
+        path = "/home/hsiq/Sync/steamdeck/.last-harvest";
+        label = "Steam Deck harvest sync";
+        maxAgeHours = 336;
+      }
+    ];
   };
 
   system.stateVersion = "26.05";

@@ -946,5 +946,28 @@ in
         };
       };
     };
+
+    xdg.dataFile."zsh/site-functions/_displays".text = ''
+      #compdef displays
+
+      local -a commands
+      commands=(
+        'status:Show connected displays and current mode'
+        'extend:Extend desktop across external and laptop screens'
+        'external:Use external monitor only'
+        'laptop:Use internal laptop screen only'
+      )
+
+      if (( CURRENT == 2 )); then
+        _describe 'displays command' commands
+        return
+      fi
+
+      if [[ "$words[2]" == "extend" && CURRENT == 3 ]]; then
+        local -a positions
+        positions=('below:Place laptop below external' 'above:Place laptop above external' 'left:Place laptop left of external' 'right:Place laptop right of external')
+        _describe 'laptop position' positions
+      fi
+    '';
   };
 }

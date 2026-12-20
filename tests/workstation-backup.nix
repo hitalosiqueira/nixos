@@ -24,6 +24,13 @@ pkgs.testers.runNixOSTest {
           "/home/hsiq/Documents"
           "/home/hsiq/Projects"
         ];
+        freshnessCheck.stampFiles = [
+          {
+            path = "/home/hsiq/Sync/steamdeck/.last-harvest";
+            label = "Steam Deck harvest sync";
+            maxAgeHours = 24;
+          }
+        ];
       };
 
       environment.systemPackages = [
@@ -36,14 +43,15 @@ pkgs.testers.runNixOSTest {
     hsiq.start()
     hsiq.wait_for_unit("multi-user.target")
 
-    # 1. Seed tracked user files and an excluded .direnv cache directory
+    # 1. Seed tracked user files, excluded .direnv cache, and fresh Steam Deck harvest stamp
     hsiq.succeed("""
       set -euo pipefail
       install -d -m 0700 -o hsiq -g users /home/hsiq/.ssh
-      install -d -m 0755 -o hsiq -g users /home/hsiq/Documents /home/hsiq/Projects/app/.direnv
+      install -d -m 0755 -o hsiq -g users /home/hsiq/Documents /home/hsiq/Projects/app/.direnv /home/hsiq/Sync/steamdeck
       echo "important-document" > /home/hsiq/Documents/notes.txt
       echo "private-key-placeholder" > /home/hsiq/.ssh/id_test
       echo "ephemeral-direnv-cache" > /home/hsiq/Projects/app/.direnv/cache.txt
+      date -u +%Y-%m-%dT%H:%M:%SZ > /home/hsiq/Sync/steamdeck/.last-harvest
     """)
 
     # 2. Run Restic workstation backup under strict sandboxing, verify snapshot, restore, and check exclusions
@@ -101,6 +109,15 @@ pkgs.testers.runNixOSTest {
     assert '"title": "hsiq: workstation health alert"' in stale, stale
     assert '"priority": "high"' in stale, stale
     assert "Failed to query latest workstation Restic snapshot" in stale, stale
+
+    # 5b. Sandboxed workstation-backup-check alerts when a sync stamp file is stale
+    hsiq.succeed("mv /var/lib/test-workstation-repo.bak /var/lib/test-workstation-repo")
+    hsiq.succeed("touch -d '48 hours ago' /home/hsiq/Sync/steamdeck/.last-harvest")
+    hsiq.succeed("rm -f /run/ntfy-received.json")
+    hsiq.succeed("systemctl start workstation-backup-check.service")
+    hsiq.wait_for_file("/run/ntfy-received.json")
+    stamp_stale = hsiq.succeed("cat /run/ntfy-received.json")
+    assert "Steam Deck harvest sync is" in stamp_stale, stamp_stale
 
     # 6. Sandboxed notify-failure@ delivers workstation backup failure alert
     notify_unit = hsiq.succeed("systemctl show notify-failure@restic-backups-workstation.service -p PrivateDevices -p ProtectClock -p RestrictSUIDSGID -p MemoryDenyWriteExecute -p SystemCallArchitectures")
