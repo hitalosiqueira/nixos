@@ -11,7 +11,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 
 ## Features
 
-- **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM` on Wayland) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, 10 virtual desktops, vim-style tiling/navigation shortcuts, declarative workspace rules & autostart (`kitty`, Brave, Spotify), hardened `kscreenlocker` (5-minute idle lock, lock on resume, 0s grace), and declarative system fonts (`Inter`, `Noto`, `Noto Color Emoji`, and `JetBrainsMono`/`MesloLG` Nerd Fonts). Caps Lock is remapped to Ctrl.
+- **Desktop Environment (`hsiq`)**: KDE Plasma 6 (`SDDM` on Wayland with `kwin_wayland` + automatic `kwinoutputconfig.json` sync via `sddm-sync-kwin-outputs`) declaratively configured with `plasma-manager` — Breeze Dark theme, animations disabled, Vicinae launcher (`Meta+D` / `Meta+V`), 10 virtual desktops, vim-style window/screen navigation & tiling shortcuts, declarative workspace rules & autostart (`kitty`, Brave, Spotify), hardened `kscreenlocker` (5-minute idle lock, lock on resume, 0s grace), declarative system fonts (`Inter`, `Noto`, `Noto Color Emoji`, `JetBrainsMono`/`MesloLG` Nerd Fonts), Night Light (`20:00`–`07:00`, `4000K`), and randomized 30-minute desktop + lockscreen wallpaper slideshow (`plasma-workspace-wallpapers`, `cosmic-wallpapers`, `pop-wallpapers`, `gnome-backgrounds`, plus `~/Pictures/wallpapers`). Caps Lock is remapped to Ctrl.
+- **Multi-Monitor Workflow (`hsiq`)**: Designed for switching desks/monitors automatically — per-monitor bottom panels with screen-filtered taskbars, minimal current-workspace-number plasmoid (`local.workspace.indicator`), declarative `sticky-laptop-screen` KWin 6 script (external monitor switches Workspaces `1–9` while `eDP-*` stays static on Space `0` when docked with the lid open; collapses cleanly back to Space `0` on lid close/undock), `displays` CLI helper (`status | extend | external | laptop`), docked clamshell lid-close support (`logind` + PowerDevil), DDC/CI external monitor brightness (`hardware.i2c`), and XWayland client-side scaling (`XwaylandClientsScale=true`).
 - **Security & Hardware Keys**:
   - YubiKey authentication via PAM U2F (`sudo`, `kde` lock screen, and `polkit-1`) with touch cue; password at initial login/SDDM so `pam_kwallet5` unlocks automatically.
   - YubiKey FIDO2 SSH (`ed25519-sk`) and hardware Git commit signing (preferring `~/.ssh/id_ed25519_sk` with software `id_ed25519` fallback), OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`), and GnuPG agent (`pcscd`).
@@ -58,7 +59,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # Sandboxed sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
 │   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland) + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 profile
+│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland + KWin output sync) + DDC/CI I2C + docked lid policy + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 profile
 │   └── workstation-backup.nix      # Opt-in sandboxed sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/
@@ -86,7 +87,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── git.nix                     # Git identity, YubiKey SSH signing, aliases, rebase & zdiff3 defaults
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
-    ├── plasma.nix                  # KDE Plasma 6 keybindings, KWin workspace rules, autostart & kscreenlocker
+    ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
     ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, aliases & tmux autostart
     ├── ssh.nix                     # SSH agent and GitHub/vault host config (YubiKey ed25519-sk + fallback)
     ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator)
@@ -369,16 +370,21 @@ nix develop ~/nixos#rust    # or Zsh alias: nrust (rustc, cargo, clippy, rustfmt
 | --- | --- |
 | `Meta + Return` | Open terminal (`kitty`) |
 | `Meta + B` | Open browser (`brave`) |
-| `Meta + D` | Open launcher (`krunner`) |
+| `Meta + D` | Open launcher (`vicinae`) |
+| `Meta + V` | Open clipboard history (`vicinae`) |
 | `Meta + Space` | Overview |
 | `Meta + Q` | Close window |
 | `Meta + H/J/K/L` | Focus window left / down / up / right |
 | `Meta + Shift + H/J/K/L` | Quick-tile window left / down / up / right |
 | `Meta + Shift + F` / `Meta + F` | Maximize / Fullscreen window |
-| `Meta + 1..0` | Switch to desktop 1–10 |
-| `Meta + Shift + 1..0` | Move window to desktop 1–10 |
+| `Meta + 1..0` | Switch to desktop 1–10 (in dual-monitor mode, `1–9` switch external monitor; `0` focuses static `eDP-*`) |
+| `Meta + Shift + 1..0` | Move window to desktop 1–10 (in dual-monitor mode, `0` sends window to static `eDP-*`) |
 | `Meta + Ctrl + H/L` | Switch to previous / next desktop |
 | `Meta + Ctrl + Shift + H/L` | Move window to previous / next desktop |
+| `Meta + Alt + H/J/K/L` | Focus screen left / below / above / right |
+| `Meta + Alt + Shift + H/J/K/L` | Move window one screen left / down / up / right |
+| `Meta + O` / `Meta + Shift + O` | Focus next screen / move window to next screen |
+| `Meta + P` | Display mode OSD (Extend / External Only / Laptop Only / Mirror) |
 | `Meta + Esc` | Lock session |
 
 ### NixVim (`Leader = Space`)

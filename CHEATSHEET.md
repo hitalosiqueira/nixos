@@ -21,7 +21,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 ## KDE Plasma 6 (`hsiq`)
 
 - **Auto-placed workspaces**: `kitty` (`tmux`) on **1**, `Brave` on **2**, `Kate` on **3** (on demand), `Spotify` on **10 (`0`)**.
-- **Multi-monitor & wallpapers**: Per-monitor bottom panels (screen-filtered taskbars), docked clamshell lid-close support, automatic SDDM layout sync, static laptop screen (`eDP-*` stays pinned on Space `0` when an external monitor is active; workspaces `1–9` switch on the external monitor), and randomized 30m wallpaper rotation (`plasma-workspace-wallpapers`, `cosmic-wallpapers`, `pop-wallpapers`, `gnome-backgrounds`, plus `~/Pictures/wallpapers`).
+- **Multi-monitor & wallpapers**: Per-monitor bottom panels (screen-filtered taskbars + minimal `local.workspace.indicator` number badge on primary), docked clamshell lid-close support, automatic SDDM KWin output sync, DDC/CI external monitor brightness, static laptop screen (`eDP-*` stays pinned on Space `0` when an external monitor is active; workspaces `1–9` switch on the external monitor), Night Light (`20:00`–`07:00`, `4000K`), and randomized 30m desktop + lockscreen wallpaper rotation (`plasma-workspace-wallpapers`, `cosmic-wallpapers`, `pop-wallpapers`, `gnome-backgrounds`, plus `~/Pictures/wallpapers`).
 - **Modifier**: `Caps Lock` is remapped to `Ctrl`.
 
 | Shortcut | Action |
@@ -35,8 +35,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `Meta + H / J / K / L` | Focus window left / down / up / right |
 | `Meta + Shift + H / J / K / L` | Quick-tile window left / down / up / right |
 | `Meta + Shift + F` / `Meta + F` | Maximize / Fullscreen window |
-| `Meta + 1..0` | Switch to virtual desktop 1–10 |
-| `Meta + Shift + 1..0` | Move window to virtual desktop 1–10 |
+| `Meta + 1..0` | Switch to virtual desktop 1–10 (dual-monitor: `1–9` on external monitor; `0` focuses static `eDP-*`) |
+| `Meta + Shift + 1..0` | Move window to virtual desktop 1–10 (dual-monitor: `0` sends window to static `eDP-*`) |
 | `Meta + Ctrl + H / L` | Switch to previous / next desktop |
 | `Meta + Ctrl + Shift + H / L` | Move window to previous / next desktop |
 | `Meta + Alt + H / J / K / L` | Focus screen left / below / above / right |
