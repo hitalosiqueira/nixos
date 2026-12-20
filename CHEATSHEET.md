@@ -8,6 +8,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | :--- | :--- |
 | `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
+| `stream-on` / `stream-off` / `stream-status` | Start, stop, or inspect Sunshine on the Steam Deck over SSH (stream Deck → `hsiq`) |
 | `syshealth` | Read-only workstation health dashboard (kernel, Secure Boot, swap/zram, timers, services, Tailscale) |
 | `syshealth --full` | Extended health check including `fwupdmgr get-updates` and recent Restic snapshots (`sudo`) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
@@ -77,6 +78,17 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
 | Mirror Android screen | `scrcpy` |
+
+## Steam Deck (SteamOS)
+
+| Task | Command / URL |
+| :--- | :--- |
+| SSH into Steam Deck (Tailscale, key-only) | `ssh steamdeck` |
+| Provision or upgrade Steam Deck | `nix run ~/nixos#steamdeck-setup -- deck@steamdeck.local` (`--harden-ssh`, `--upgrade`, `--skip-flatpaks`) |
+| Start / stop / check Sunshine on Steam Deck | `stream-on` / `stream-off` / `stream-status` |
+| Stream Deck → `hsiq` (Moonlight + Sunshine UI) | Launch `moonlight` on `hsiq` (use `steamdeck.local` on home Wi-Fi, `steamdeck` remotely); pair UI via `ssh -L 47990:127.0.0.1:47990 steamdeck` → `https://127.0.0.1:47990` |
+| Syncthing UI (`hsiq` / Steam Deck tunnel) | `http://127.0.0.1:8384` / `ssh -L 8385:127.0.0.1:8384 steamdeck` → `http://127.0.0.1:8385` |
+| Access Vaultwarden on Steam Deck | `https://vault.tail04b7a1.ts.net` (Desktop Mode browser or Bitwarden Flatpak) |
 
 ## Backups, Testing & Portability
 

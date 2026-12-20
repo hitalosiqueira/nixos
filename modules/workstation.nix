@@ -80,7 +80,7 @@ let
       fi
 
       section "Core Services"
-      for svc in tailscaled usbguard boltd earlyoom smartd pcscd fwupd systemd-resolved; do
+      for svc in tailscaled usbguard boltd earlyoom smartd pcscd fwupd systemd-resolved syncthing; do
         printf '%-20s %s\n' "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
       done
 
@@ -194,6 +194,20 @@ in
         type = lib.types.lines;
         default = "";
         description = "Additional USBGuard rules appended to the default YubiKey and USB hub allow rules.";
+      };
+    };
+
+    syncthing = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Enable Syncthing for bidirectional file/save sync over Tailscale (GUI bound to 127.0.0.1:8384).";
+      };
+
+      dataDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/home/${identity.username}/Sync";
+        description = "Default Syncthing data directory.";
       };
     };
   };
@@ -567,6 +581,28 @@ in
         open = cfg.gpu == "nvidia-open";
         nvidiaSettings = true;
         powerManagement.enable = lib.mkDefault true;
+      };
+    })
+
+    (lib.mkIf cfg.syncthing.enable {
+      services.syncthing = {
+        enable = true;
+        user = identity.username;
+        group = "users";
+        inherit (cfg.syncthing) dataDir;
+        configDir = "/home/${identity.username}/.config/syncthing";
+        guiAddress = "127.0.0.1:8384";
+        openDefaultPorts = false;
+      };
+
+      systemd.tmpfiles.rules = [
+        "d ${cfg.syncthing.dataDir} 0750 ${identity.username} users -"
+        "d ${cfg.syncthing.dataDir}/steamdeck 0750 ${identity.username} users -"
+      ];
+
+      networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {
+        allowedTCPPorts = [ 22000 ];
+        allowedUDPPorts = [ 22000 ];
       };
     })
   ];

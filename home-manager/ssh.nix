@@ -37,6 +37,18 @@ in
           "~/.ssh/id_ed25519"
         ];
       };
+      steamdeck = {
+        hostname = "steamdeck";
+        user = "deck";
+        addKeysToAgent = "no";
+        controlMaster = "auto";
+        controlPath = "~/.ssh/cm-%r@%h:%p";
+        controlPersist = "10m";
+        identityFile = [
+          "~/.ssh/id_ed25519_sk"
+          "~/.ssh/id_ed25519"
+        ];
+      };
     };
   };
 }

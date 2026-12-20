@@ -141,6 +141,12 @@ in
       description = "List of paths to include in the workstation Restic backup.";
     };
 
+    extraPaths = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Additional paths appended to services.workstationBackup.paths.";
+    };
+
     exclude = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
@@ -235,6 +241,7 @@ in
         ;
       paths =
         cfg.paths
+        ++ cfg.extraPaths
         ++ lib.optional (cfg.backupSecureBootKeys && lanzabootePkiBundle != null) lanzabootePkiBundle;
       initialize = true;
       passwordFile = effectivePasswordFile;

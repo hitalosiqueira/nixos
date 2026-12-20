@@ -364,6 +364,9 @@ in
       shellAliases = {
         update = "nh os switch ~/nixos";
         deploy-vault = "deploy ~/nixos#vault";
+        stream-on = "ssh steamdeck 'systemctl --user start sunshine'";
+        stream-off = "ssh steamdeck 'systemctl --user stop sunshine'";
+        stream-status = "ssh steamdeck 'systemctl --user status sunshine --no-pager'";
         ngo = "nix develop ~/nixos#go";
         npy = "nix develop ~/nixos#python";
         nnode = "nix develop ~/nixos#node";

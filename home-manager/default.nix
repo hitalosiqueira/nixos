@@ -34,6 +34,7 @@ in
     fd
     jq
     deploy-rs
+    moonlight-qt
     google-antigravity-cli # comando: agy
   ];
 

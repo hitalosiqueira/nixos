@@ -26,6 +26,7 @@ pkgs.testers.runNixOSTest {
       workstation = {
         yubikey.enable = true;
         containers.enable = false;
+        syncthing.enable = true;
         usbguard = {
           enable = true;
           rules = ''
@@ -104,5 +105,17 @@ pkgs.testers.runNixOSTest {
     # 7. Pinned nixpkgs flake registry (verified offline via /etc/nix/registry.json)
     registry_nixpkgs = hsiq.succeed("jq -e '.flakes[] | select(.from.id == \"nixpkgs\") | .to.path' /etc/nix/registry.json").strip()
     assert "/nix/store/" in registry_nixpkgs, registry_nixpkgs
+
+    # 8. Syncthing (localhost-only GUI + ~/Sync/steamdeck dir + tailscale0-only firewall)
+    hsiq.wait_for_unit("syncthing.service")
+    hsiq.wait_for_open_port(8384)
+    ss_out = hsiq.succeed("ss -tlnH 'sport = :8384'")
+    assert "127.0.0.1:8384" in ss_out, ss_out
+    assert "0.0.0.0:8384" not in ss_out, ss_out
+    hsiq.succeed("test -d /home/hsiq/Sync/steamdeck")
+
+    nft_rules = hsiq.succeed("nft list table inet nixos-fw")
+    assert "22000" in nft_rules, f"Expected Syncthing port 22000 in nftables rules:\n{nft_rules}"
+    assert 'iifname "tailscale0"' in nft_rules, nft_rules
   '';
 }

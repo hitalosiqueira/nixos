@@ -20,6 +20,7 @@
     laptop.enable = true;
     gpu = "amd";
     secureBoot.enable = true;
+    syncthing.enable = true;
     usbguard = {
       enable = true;
       rules = ''
@@ -37,6 +38,7 @@
   services.workstationBackup = {
     enable = true;
     repository = "rclone:gdrive:hsiq-restic";
+    extraPaths = [ "/home/hsiq/Sync/steamdeck" ];
   };
 
   system.stateVersion = "26.05";

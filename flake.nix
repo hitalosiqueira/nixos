@@ -134,6 +134,28 @@
             }
           }/bin/test-vm";
         };
+
+        steamdeck-setup = {
+          type = "app";
+          meta.description = "Provision a SteamOS Steam Deck over SSH (Tailscale, key-only SSH, Syncthing, Sunshine/Bitwarden)";
+          program = "${
+            pkgs.writeShellApplication {
+              name = "steamdeck-setup";
+              runtimeInputs = with pkgs; [
+                openssh
+                coreutils
+              ];
+              text = ''
+                export AUTHORIZED_KEYS_FILE="${
+                  pkgs.writeText "steamdeck-authorized-keys" (
+                    nixpkgs.lib.concatStringsSep "\n" identity.sshKeys + "\n"
+                  )
+                }"
+                exec bash ${./scripts/steamdeck-setup.sh} "$@"
+              '';
+            }
+          }/bin/steamdeck-setup";
+        };
       };
 
       devShells.${system} = {
