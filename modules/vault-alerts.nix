@@ -190,6 +190,9 @@ in
       smartd.enable = cfg.smartd.enable;
       services =
         cfg.services
+        ++ lib.optional (
+          config.services.vaultBackup.enable && config.services.vaultBackup.verifyTimer.enable
+        ) "restic-vaultwarden-verify"
         ++ lib.optional config.services.syncthing.enable "syncthing"
         ++ lib.optional cfg.heartbeat.enable "vault-heartbeat";
     };

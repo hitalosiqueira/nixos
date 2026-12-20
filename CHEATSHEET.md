@@ -85,8 +85,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 
 | Task | Command |
 | :--- | :--- |
-| List USB devices & IDs (USBGuard) | `usbguard list-devices` |
-| Temporarily allow a blocked USB device | `usbguard allow-device <id>` |
+| Manage USBGuard devices (`usbguard-notifier` pops up on block) | `usb status` / `usb blocked` / `usb allow <id>` / `usb block <id>` / `usb rule <id>` (prints Nix rule; Zsh tab-completed) |
 | Check UEFI Secure Boot status | `sudo sbctl status` / `sudo sbctl verify` |
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
@@ -120,10 +119,10 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | :--- | :--- |
 | Trigger workstation backup now | `sudo systemctl start restic-backups-workstation.service` |
 | List workstation backup snapshots | `sudo restic-workstation snapshots` |
-| Run workstation restore-drill check | `sudo restic-workstation-verify` (1% check + canary restore to temp dir) |
+| Run workstation restore-drill check (also runs monthly via timer) | `sudo restic-workstation-verify` (1% check + canary restore to temp dir) |
 | Restore workstation backup to `/tmp` | `sudo restic-workstation restore latest --target /tmp/hsiq-restore` |
 | List `vault` backup snapshots | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` |
-| Run `vault` restore-drill & SQLite check | `ssh hsiq@vault 'sudo restic-vaultwarden-verify'` (5% check + SQLite `PRAGMA integrity_check`) |
+| Run `vault` restore-drill & SQLite check (also runs monthly via timer) | `ssh hsiq@vault 'sudo restic-vaultwarden-verify'` (5% check + SQLite `PRAGMA integrity_check`) |
 | Test installer & config in local QEMU VM | `nix run ~/nixos#test-vm` (clean up with `./scripts/test-vm.sh --clean`) |
 | Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#workstation-backup-test`) |
 | Run portable NixVim on any Linux/macOS | `nix run github:hitalosiqueira/nixos#nixvim` |

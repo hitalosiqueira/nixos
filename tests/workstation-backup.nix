@@ -134,5 +134,13 @@ pkgs.testers.runNixOSTest {
     failed = hsiq.succeed("cat /run/ntfy-received.json")
     assert '"title": "hsiq: restic-backups-workstation failed"' in failed, failed
     assert '"priority": "high"' in failed, failed
+
+    # 7. Scheduled sandboxed restic-workstation-verify timer & service
+    hsiq.wait_for_unit("restic-workstation-verify.timer")
+    hsiq.succeed("systemctl start restic-workstation-verify.service")
+    verify_unit = hsiq.succeed("systemctl show restic-workstation-verify.service -p OnFailure -p ProtectSystem -p NoNewPrivileges")
+    assert "notify-failure@restic-workstation-verify" in verify_unit, verify_unit
+    assert "ProtectSystem=strict" in verify_unit, verify_unit
+    assert "NoNewPrivileges=yes" in verify_unit, verify_unit
   '';
 }

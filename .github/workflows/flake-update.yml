@@ -50,6 +50,11 @@ jobs:
             nix eval --raw ".#apps.x86_64-linux.${app}.program"
             echo ""
           done
+          NIXPKGS_PATH="$(nix eval --raw .#nixosConfigurations.hsiq.pkgs.path)"
+          for tmpl in $(nix eval --json .#templates --apply builtins.attrNames | jq -r '.[]'); do
+            nix eval --raw --no-write-lock-file --override-input nixpkgs "path:${NIXPKGS_PATH}" "path:./templates/${tmpl}#devShells.x86_64-linux.default.drvPath"
+            echo ""
+          done
           nix build --no-link .#vault-test
           nix build --no-link .#workstation-test
           nix build --no-link .#workstation-backup-test

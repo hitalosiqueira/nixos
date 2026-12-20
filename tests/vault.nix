@@ -168,6 +168,12 @@ pkgs.testers.runNixOSTest {
     assert snap_count == "1", f"Expected 1 Restic snapshot, got: {snap_count}"
     verify_out = vault.succeed("restic-vaultwarden-verify")
     assert "SQLite integrity: ok" in verify_out, verify_out
+    vault.wait_for_unit("restic-vaultwarden-verify.timer")
+    vault.succeed("systemctl start restic-vaultwarden-verify.service")
+    verify_unit = vault.succeed("systemctl show restic-vaultwarden-verify.service -p OnFailure -p ProtectSystem -p NoNewPrivileges")
+    assert "notify-failure@restic-vaultwarden-verify" in verify_unit, verify_unit
+    assert "ProtectSystem=strict" in verify_unit, verify_unit
+    assert "NoNewPrivileges=yes" in verify_unit, verify_unit
 
     vault.succeed("""
       set -euo pipefail

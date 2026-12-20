@@ -24,6 +24,16 @@ in
       configDir = "${cfg.dataDir}/.config/syncthing";
       guiAddress = "127.0.0.1:8384";
       openDefaultPorts = false;
+      overrideDevices = false;
+      overrideFolders = false;
+      settings.options = {
+        relaysEnabled = false;
+        globalAnnounceEnabled = false;
+        localAnnounceEnabled = false;
+        natEnabled = false;
+        urAccepted = -1;
+        listenAddresses = [ "tcp://:22000" ];
+      };
     };
 
     systemd.services.syncthing.serviceConfig = {

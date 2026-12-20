@@ -106,6 +106,20 @@ in
       };
       description = "Systemd timer schedule for off-site Restic backups.";
     };
+
+    verifyTimer = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Periodically run restic-vaultwarden-verify (5% check + SQLite restore & PRAGMA integrity_check).";
+      };
+
+      calendar = lib.mkOption {
+        type = lib.types.str;
+        default = "monthly";
+        description = "Systemd OnCalendar schedule for automated Vaultwarden restore drills.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -142,32 +156,78 @@ in
       rcloneConfigFile = effectiveRcloneConfigFile;
     };
 
-    systemd.services.restic-backups-vaultwarden = {
-      after = [
-        "network-online.target"
-        "backup-vaultwarden.service"
-      ];
-      wants = [ "network-online.target" ];
-      requires = [ "backup-vaultwarden.service" ];
-      serviceConfig = {
-        NoNewPrivileges = true;
-        PrivateTmp = true;
-        PrivateDevices = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        ProtectKernelTunables = true;
-        ProtectKernelModules = true;
-        ProtectControlGroups = true;
-        ProtectClock = true;
-        ProtectHostname = true;
-        ProtectKernelLogs = true;
-        RestrictNamespaces = true;
-        RestrictRealtime = true;
-        RestrictSUIDSGID = true;
-        LockPersonality = true;
-        MemoryDenyWriteExecute = true;
-        SystemCallArchitectures = "native";
-        ReadWritePaths = lib.optional isLocalRepo cfg.repository;
+    systemd.services = {
+      restic-backups-vaultwarden = {
+        after = [
+          "network-online.target"
+          "backup-vaultwarden.service"
+        ];
+        wants = [ "network-online.target" ];
+        requires = [ "backup-vaultwarden.service" ];
+        serviceConfig = {
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          SystemCallArchitectures = "native";
+          ReadWritePaths = lib.optional isLocalRepo cfg.repository;
+        };
+      };
+    }
+    // lib.optionalAttrs cfg.verifyTimer.enable {
+      restic-vaultwarden-verify = {
+        description = "Monthly Vaultwarden Restic restore drill and SQLite integrity check";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe verifyScript;
+          CacheDirectory = "restic-backups-vaultwarden";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          SystemCallArchitectures = "native";
+          Nice = 19;
+          IOSchedulingClass = "idle";
+          ReadWritePaths = lib.optional isLocalRepo cfg.repository;
+        };
+      };
+    };
+
+    systemd.timers = lib.mkIf cfg.verifyTimer.enable {
+      restic-vaultwarden-verify = {
+        description = "Periodic Vaultwarden Restic restore drill timer";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = cfg.verifyTimer.calendar;
+          Persistent = true;
+          RandomizedDelaySec = "1h";
+        };
       };
     };
   };

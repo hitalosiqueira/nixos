@@ -323,6 +323,7 @@
               ) (throw "Package ${name} not found") pkgsList;
             syshealthPkg = findPkg "syshealth" hsiqCfg.environment.systemPackages;
             batteryModePkg = findPkg "battery-mode" hsiqCfg.environment.systemPackages;
+            usbPkg = findPkg "usb" hsiqCfg.environment.systemPackages;
             hmPackages = hsiqCfg.home-manager.users.${identity.username}.home.packages;
             deckPkg = findPkg "deck" hmPackages;
             phonePkg = findPkg "phone" hmPackages;
@@ -332,6 +333,7 @@
               nativeBuildInputs = [
                 syshealthPkg
                 batteryModePkg
+                usbPkg
                 deckPkg
                 phonePkg
               ];
@@ -341,6 +343,7 @@
               syshealth --help | grep -q -- '--phone'
               syshealth --help | grep -q -- '--all'
               battery-mode --help | grep -q 'conservation'
+              usb --help | grep -q 'blocked'
               deck --help | grep -q 'stream'
               deck stream --help | grep -q -- '--no-gamemode'
               phone --help | grep -q 'webcam'

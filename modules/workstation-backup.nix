@@ -239,6 +239,20 @@ in
       description = "Systemd timer schedule for workstation Restic backups.";
     };
 
+    verifyTimer = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Periodically run restic-workstation-verify (1% check + canary restore drill).";
+      };
+
+      calendar = lib.mkOption {
+        type = lib.types.str;
+        default = "monthly";
+        description = "Systemd OnCalendar schedule for automated workstation restore drills.";
+      };
+    };
+
     alerts.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -358,6 +372,7 @@ in
       services = [
         "restic-backups-workstation"
       ]
+      ++ lib.optional cfg.verifyTimer.enable "restic-workstation-verify"
       ++ lib.optional cfg.freshnessCheck.enable "workstation-backup-check";
     };
 
@@ -375,6 +390,38 @@ in
           PrivateDevices = true;
           ProtectSystem = "strict";
           ProtectHome = "read-only";
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          SystemCallArchitectures = "native";
+          Nice = 19;
+          IOSchedulingClass = "idle";
+          ReadWritePaths = lib.optional isLocalRepo cfg.repository;
+        };
+      };
+    }
+    // lib.optionalAttrs cfg.verifyTimer.enable {
+      restic-workstation-verify = {
+        description = "Monthly workstation Restic restore drill (canary restore & integrity check)";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe verifyScript;
+          CacheDirectory = "restic-backups-workstation";
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
           ProtectKernelTunables = true;
           ProtectKernelModules = true;
           ProtectControlGroups = true;
@@ -424,15 +471,27 @@ in
       };
     };
 
-    systemd.timers = lib.mkIf (cfg.alerts.enable && cfg.freshnessCheck.enable) {
-      workstation-backup-check = {
-        description = "Periodic workstation Restic backup freshness check timer";
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          OnCalendar = cfg.freshnessCheck.calendar;
-          Persistent = true;
+    systemd.timers =
+      lib.optionalAttrs (cfg.alerts.enable && cfg.freshnessCheck.enable) {
+        workstation-backup-check = {
+          description = "Periodic workstation Restic backup freshness check timer";
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnCalendar = cfg.freshnessCheck.calendar;
+            Persistent = true;
+          };
+        };
+      }
+      // lib.optionalAttrs cfg.verifyTimer.enable {
+        restic-workstation-verify = {
+          description = "Periodic workstation Restic restore drill timer";
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnCalendar = cfg.verifyTimer.calendar;
+            Persistent = true;
+            RandomizedDelaySec = "1h";
+          };
         };
       };
-    };
   };
 }

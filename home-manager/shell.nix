@@ -41,6 +41,24 @@ in
     fi
   '';
 
+  xdg.dataFile."zsh/site-functions/_usb".text = ''
+    #compdef usb
+
+    local -a commands
+    commands=(
+      'status:List all USB devices known to USBGuard'
+      'list:List all USB devices known to USBGuard'
+      'blocked:List currently blocked USB devices'
+      'allow:Temporarily allow a blocked USB device by ID'
+      'block:Block a USB device by ID'
+      'rule:Print a port-independent Nix allow rule for a device ID'
+    )
+
+    if (( CURRENT == 2 )); then
+      _describe 'usb command' commands
+    fi
+  '';
+
   programs = {
     direnv = {
       enable = true;

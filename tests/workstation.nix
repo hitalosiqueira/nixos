@@ -151,5 +151,17 @@ pkgs.testers.runNixOSTest {
         assert group in user_groups, f"Expected hsiq in group {group}, got {user_groups}"
     hsiq.succeed("command -v gamemoderun")
     hsiq.succeed("test -r /etc/sane-config/airscan.conf && grep -q airscan /etc/sane-config/dll.d/airscan")
+
+    # 12. USBGuard desktop UX (usb CLI + usbguard-notifier user service) & declarative Syncthing lockdown
+    usb_help = hsiq.succeed("usb --help")
+    assert "blocked" in usb_help and "rule" in usb_help, usb_help
+    hsiq.succeed("test -r /etc/systemd/user/usbguard-notifier.service")
+    hsiq.wait_for_unit("syncthing-init.service")
+    syncthing_cfg = hsiq.succeed("cat /home/hsiq/.config/syncthing/config.xml")
+    assert "<relaysEnabled>false</relaysEnabled>" in syncthing_cfg, syncthing_cfg
+    assert "<globalAnnounceEnabled>false</globalAnnounceEnabled>" in syncthing_cfg, syncthing_cfg
+    assert "<localAnnounceEnabled>false</localAnnounceEnabled>" in syncthing_cfg, syncthing_cfg
+    assert "<natEnabled>false</natEnabled>" in syncthing_cfg, syncthing_cfg
+    assert "<urAccepted>-1</urAccepted>" in syncthing_cfg, syncthing_cfg
   '';
 }
