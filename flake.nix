@@ -326,6 +326,7 @@
             usbPkg = findPkg "usb" hsiqCfg.environment.systemPackages;
             hmPackages = hsiqCfg.home-manager.users.${identity.username}.home.packages;
             deckPkg = findPkg "deck" hmPackages;
+            displaysPkg = findPkg "displays" hmPackages;
             phonePkg = findPkg "phone" hmPackages;
           in
           pkgs.runCommand "check-cli-scripts"
@@ -335,6 +336,7 @@
                 batteryModePkg
                 usbPkg
                 deckPkg
+                displaysPkg
                 phonePkg
               ];
             }
@@ -346,6 +348,7 @@
               usb --help | grep -q 'blocked'
               deck --help | grep -q 'stream'
               deck stream --help | grep -q -- '--no-gamemode'
+              displays --help | grep -q 'extend'
               phone --help | grep -q 'webcam'
               touch $out
             '';
@@ -404,14 +407,26 @@
               nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
             }
             ''
-              python3 - ${./.agents/skills} ${./home-manager/skills} ${pkgs.writeText "hm-home-files.json" hmHomeFileNames} <<'EOF'
+              python3 - ${./.agents/skills} ${./home-manager/skills} ${./AGENTS.md} ${./home-manager/GEMINI.md} ${pkgs.writeText "hm-home-files.json" hmHomeFileNames} <<'EOF'
               import json, pathlib, re, sys, yaml
 
               workspace_dir = pathlib.Path(sys.argv[1])
               global_dir = pathlib.Path(sys.argv[2])
-              hm_files = set(json.loads(pathlib.Path(sys.argv[3]).read_text()))
+              workspace_rules = pathlib.Path(sys.argv[3])
+              global_rules = pathlib.Path(sys.argv[4])
+              hm_files = set(json.loads(pathlib.Path(sys.argv[5]).read_text()))
 
               name_re = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+              max_rule_bytes = 24000
+
+              def validate_rule_file(path: pathlib.Path, hm_target: str | None = None) -> None:
+                  raw = path.read_bytes()
+                  if not raw.strip():
+                      raise SystemExit(f"{path}: rule file is empty")
+                  if len(raw) > max_rule_bytes:
+                      raise SystemExit(f"{path}: {len(raw)} bytes exceeds Antigravity {max_rule_bytes}-byte cap")
+                  if hm_target and hm_target not in hm_files:
+                      raise SystemExit(f"{path}: {hm_target} not wired in Home Manager home.file")
 
               def validate_skill_dir(root: pathlib.Path, require_hm_file: bool) -> None:
                   skill_files = sorted(root.glob("*/SKILL.md"))
@@ -440,6 +455,8 @@
                           if expected not in hm_files:
                               raise SystemExit(f"{path}: {expected} not wired in Home Manager home.file")
 
+              validate_rule_file(workspace_rules)
+              validate_rule_file(global_rules, hm_target=".gemini/config/GEMINI.md")
               validate_skill_dir(workspace_dir, require_hm_file=False)
               validate_skill_dir(global_dir, require_hm_file=True)
               EOF

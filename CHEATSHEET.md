@@ -23,7 +23,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `mpv` / `gamemoderun <cmd>` | Wayland hardware-accelerated video player (`uosc`, `thumbfast`, `mpris`) / GameMode performance wrapper |
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
 | `Ctrl + R` / `Up` | Search local-only Atuin shell history (space-prefixed & secret commands are omitted) |
-| `agy` | Google Antigravity CLI (global skills: `learn-anything`, `commit-message`; workspace skill in `~/nixos`: `declarative-nixos`) |
+| `agy` | Google Antigravity CLI (context: `AGENTS.md` + `~/.gemini/config/GEMINI.md`; global skills: `learn-anything`, `commit-message`; workspace: `declarative-nixos`) |
 | `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS & skills checks, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
 
 ## KDE Plasma 6 (`hsiq`)

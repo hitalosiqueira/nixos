@@ -44,7 +44,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with `nixfmt`, `ruff_format`, `gofmt`, `rustfmt`, `shfmt`, `prettierd`/`prettier`, and LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics & TODO panel), `todo-comments.nvim` (highlighted `TODO`/`FIXME` with Telescope & Trouble search), `flash.nvim` (fast jump & Treesitter selection via `<leader>j`/`<leader>J`), `indent-blankline.nvim`, `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
-- **Applications, Media & Hardware QoL**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Wayland hardware-accelerated `mpv` (`uosc`, `thumbfast`, `mpris` Plasma media controls, default video MIME handler), `programs.gamemode`, CUPS (`gutenprint`) + driverless `sane-airscan` scanning, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`) with declarative global skills (`learn-anything`, `commit-message` in `~/.gemini/config/skills/`) and workspace `declarative-nixos` skill (`.agents/skills/`), `scrcpy`, and `android-tools`.
+- **Applications, Media & Hardware QoL**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Wayland hardware-accelerated `mpv` (`uosc`, `thumbfast`, `mpris` Plasma media controls, default video MIME handler), `programs.gamemode`, CUPS (`gutenprint`) + driverless `sane-airscan` scanning, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`) with persistent session context (`AGENTS.md` + global `~/.gemini/config/GEMINI.md`), declarative global skills (`learn-anything`, `commit-message` in `~/.gemini/config/skills/`), and workspace `declarative-nixos` skill (`.agents/skills/`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
 
@@ -62,6 +62,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │       ├── ci.yml                  # GitHub Actions CI (gitleaks + flake checks + host/package/devShell/app eval + parallel VM test matrix)
 │       └── flake-update.yml        # Weekly scheduled flake.lock update PR workflow (with VM tests)
 ├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
+├── AGENTS.md                       # Persistent workspace context automatically loaded by new agent sessions in `~/nixos`
 ├── flake.nix                       # Flake inputs, NixOS hosts, deploy-rs, apps (bootstrap-remote, test-vm, steamdeck-setup), checks, dev shells & templates (go, python, node, rust)
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
@@ -108,7 +109,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
-    ├── antigravity.nix             # Google Antigravity CLI (`agy`) & declarative global skills (`~/.gemini/config/skills/`)
+    ├── GEMINI.md                   # Persistent global Antigravity context linked into `~/.gemini/config/GEMINI.md`
+    ├── antigravity.nix             # Google Antigravity CLI (`agy`), global `GEMINI.md`, & declarative global skills (`~/.gemini/config/skills/`)
     ├── brave.nix                   # Declarative Brave extensions, Plasma browser integration & XDG MIME defaults
     ├── default.nix                 # User packages, nh, NixVim & Plasma options
     ├── git.nix                     # Git identity, global ignores, YubiKey SSH signing, aliases, rebase, zdiff3, delta, declarative gh & lazygit (Catppuccin Mocha)
@@ -444,13 +446,16 @@ myNixvim.enable = true;
      ssh -L 8385:127.0.0.1:8384 vault   # then open http://127.0.0.1:8385
      ```
 
-### Antigravity CLI (`agy`) & Declarative Skills
+### Antigravity CLI (`agy`), Persistent Context & Declarative Skills
 
-Google Antigravity CLI (`agy`) is installed via `home-manager/antigravity.nix` alongside declarative skills following the `SKILL.md` frontmatter format:
+Google Antigravity CLI (`agy`) is installed via `home-manager/antigravity.nix` alongside declarative cross-session context and skills:
 
+- **Persistent session context**:
+  - **Workspace** (`AGENTS.md` at repo root): automatically loaded in every new session inside `~/nixos` (hosts, architecture, invariants, skills, and verification commands).
+  - **Global** (`home-manager/GEMINI.md` → `~/.gemini/config/GEMINI.md`): automatically loaded in every new `agy` session across all directories (workflow preferences, workstation/fleet environment, and dev stacks).
 - **Global skills** (`~/.gemini/config/skills/`, active in any directory): stored under `home-manager/skills/<name>/SKILL.md` (`learn-anything`, `commit-message`) and linked per-file via `home.file` so `~/.gemini/config/skills/` remains writable for ad-hoc skills.
 - **Workspace skills** (active only inside `~/nixos`): stored under `.agents/skills/<name>/SKILL.md` (`declarative-nixos`).
-- **Adding a skill**: create `SKILL.md` with YAML frontmatter (`name` matching the directory name, plus `description`), wire global skills in `home-manager/antigravity.nix`, run `git add` so the flake sees the new file, and verify with `nix flake check` (`checks.x86_64-linux.skills`).
+- **Validation**: `nix flake check` (`checks.x86_64-linux.skills`) validates YAML frontmatter, directory/name matching, the 24 KB per-file rule cap on `AGENTS.md` / `GEMINI.md`, and Home Manager wiring.
 
 ### Update Flake Inputs
 

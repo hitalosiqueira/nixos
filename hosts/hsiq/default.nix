@@ -1,4 +1,7 @@
 { lib, ... }:
+let
+  identity = import ../../lib/identity.nix;
+in
 {
   imports = [
     ./hardware-configuration.nix
@@ -50,12 +53,12 @@
     enable = true;
     repository = "rclone:gdrive:hsiq-restic";
     extraPaths = [
-      "/home/hsiq/Sync/steamdeck"
-      "/home/hsiq/Sync/pixel"
+      "/home/${identity.username}/Sync/steamdeck"
+      "/home/${identity.username}/Sync/pixel"
     ];
     freshnessCheck.stampFiles = [
       {
-        path = "/home/hsiq/Sync/steamdeck/.last-harvest";
+        path = "/home/${identity.username}/Sync/steamdeck/.last-harvest";
         label = "Steam Deck harvest sync";
         maxAgeHours = 336;
       }

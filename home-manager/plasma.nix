@@ -137,13 +137,16 @@ let
       EOF
       }
 
-      json="$(kscreen-doctor -j)"
-
       case "$cmd" in
         -h|--help|help)
           usage
           exit 0
           ;;
+      esac
+
+      json="$(kscreen-doctor -j)"
+
+      case "$cmd" in
         status)
           printf '%-10s %-9s %-8s %-18s %-6s %s\n' "OUTPUT" "STATE" "PRIMARY" "MODE" "SCALE" "POSITION"
           printf '%s\n' "$json" | jq -r '

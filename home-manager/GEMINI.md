@@ -1,0 +1,36 @@
+# Global User Context
+
+Persistent preferences and environment facts for `hsiq` across all projects and sessions.
+
+## Workflow & Communication
+
+- **Concise & direct**: Keep explanations tight and high-signal; avoid filler. Ask clarifying questions when requirements are genuinely ambiguous rather than guessing.
+- **Declarative & reproducible**: Prefer declarative configuration, Nix flakes/devShells, and version-controlled tooling over imperative one-off tweaks.
+- **Verify before claiming done**: Run formatters, linters, type checks, or tests relevant to the change and report actual results.
+- **Git hygiene**:
+  - Never run `git commit` or `git push` unless explicitly asked.
+  - Never bypass pre-commit, secret-scanning, or signing hooks (`--no-verify`).
+  - Match each repository's commit style (use the `commit-message` skill when drafting commit messages).
+  - Commits are hardware-signed via YubiKey FIDO2 SSH (`id_ed25519_sk`), so `git commit` will pause for a physical YubiKey touch.
+
+## Workstation & Fleet Environment
+
+- **OS**: NixOS `26.11` (`x86_64-linux`) managed declaratively via `~/nixos` (Nix Flakes + Home Manager).
+- **Desktop & Terminal**: KDE Plasma 6 on Wayland (`plasma-manager`, Vicinae launcher), Kitty + Tmux (`main` session), Zsh (Powerlevel10k, Atuin, Zoxide, Yazi), NixVim (`Leader = Space`), and rootless Podman (`DOCKER_HOST`).
+- **Security**: YubiKey PAM U2F (`sudo`, lock screen, polkit), UEFI Secure Boot (`lanzaboote`), USBGuard enabled on `hsiq` (`usb` CLI), SOPS + `age` for secrets.
+- **Tailscale Fleet**:
+  - `vault` — Headless NixOS server (Vaultwarden HTTPS, always-on Syncthing peer, Tailscale exit node).
+  - Steam Deck (`steamdeck`, `deck` CLI) and Pixel 9 Pro XL (`phone` CLI).
+
+## Preferred Dev Stacks & Tooling
+
+- **Go**: `go`, `gopls`, `delve` (`ngo` devShell / `nix flake init -t ~/nixos#go`)
+- **Python**: `python3`, `uv`, `ruff`, `basedpyright` (`npy` / `#python`)
+- **Node / TypeScript**: `nodejs`, `pnpm`, `typescript`, `typescript-language-server` (`nnode` / `#node`)
+- **Rust**: `rustc`, `cargo`, `clippy`, `rustfmt`, `rust-analyzer` (`nrust` / `#rust`)
+- Use `direnv` (`.envrc` with `use flake`) for per-project environments, and `, <cmd>` (`comma`) for one-off nixpkgs binaries.
+
+## Global Skills
+
+- **`learn-anything`** (`~/.gemini/config/skills/learn-anything/SKILL.md`): Adaptive interactive tutor (mental models, scaffolded micro-lessons, active recall checks).
+- **`commit-message`** (`~/.gemini/config/skills/commit-message/SKILL.md`): Diff-driven commit message writer with automatic repo style detection.
