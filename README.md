@@ -39,8 +39,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring (with Avahi mDNS `_adb-tls-connect._tcp` auto-discovery and `--tailscale` fallback), `phone webcam` (`v4l2loopback` at `/dev/video10`, `"Pixel Webcam"` via `workstation.phoneWebcam.enable`), ADB pairing/connect, `push`/`pull`, screenshots, and status, plus `~/Sync/pixel` covered by Syncthing and Restic backups.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_phone`, `_syshealth`), and automatic attachment to the `main` tmux session.
-  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, `lazygit`, `gh`, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `duf`, `dust`, `shfmt`, and `btop`.
-  - **Unified Catppuccin Mocha** across `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding & 10k scrollback), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, and `delta`.
+  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, declarative `lazygit` (Catppuccin Mocha + `delta` pager), `gh`, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `duf`, `dust`, `shfmt`, and `btop`.
+  - **Unified Catppuccin Mocha** across `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding & 10k scrollback), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`, plus `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, `delta`, and `lazygit`.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics panel), `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
@@ -59,7 +59,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │       ├── ci.yml                  # GitHub Actions CI (gitleaks + flake checks + host/package/devShell/app eval + parallel VM test matrix)
 │       └── flake-update.yml        # Weekly scheduled flake.lock update PR workflow (with VM tests)
 ├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
-├── flake.nix                       # Flake inputs, NixOS hosts, deploy-rs, apps (bootstrap-remote, test-vm, steamdeck-setup), checks & dev shells (go, python, node, rust)
+├── flake.nix                       # Flake inputs, NixOS hosts, deploy-rs, apps (bootstrap-remote, test-vm, steamdeck-setup), checks, dev shells & templates (go, python, node, rust)
 ├── lib/
 │   └── identity.nix                # Shared username, full name, email, and SSH public keys
 ├── modules/
@@ -70,7 +70,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
 │   ├── vault-backup.nix            # Sandboxed sops-nix + Restic/Rclone off-site backups, integrity checks & `restic-vaultwarden-verify`
 │   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland + sandboxed KWin output sync) + DDC/CI I2C + docked lid policy + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 + fleet `syshealth` (`--vault`/`--deck`/`--phone`/`--all`) + opt-in Syncthing, Deskflow, Tailscale-scoped KDE Connect & `v4l2loopback` Pixel webcam
+│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland + sandboxed KWin output sync) + DDC/CI I2C + docked lid policy + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 + Lenovo battery conservation (`battery-mode`) + PipeWire `rnnoise` mic + fleet `syshealth` (`--vault`/`--deck`/`--phone`/`--all`) + opt-in Syncthing, Deskflow, Tailscale-scoped KDE Connect & `v4l2loopback` Pixel webcam
 │   └── workstation-backup.nix      # Opt-in sandboxed sops-nix + Restic/Rclone workstation backups, `restic-workstation-verify`, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/
@@ -79,13 +79,18 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── bootstrap-remote.sh         # Remote workstation provisioning over SSH via nixos-anywhere + disko
 │   ├── steamdeck-setup.sh          # Update-proof SteamOS provisioning (SSH keys, Tailscale, Syncthing, Flatpaks, Sunshine display prep, Ludusavi harvest, portable CLI/tmux)
 │   └── test-vm.sh                  # Local QEMU/KVM VM harness to test bootstrap.sh end-to-end (BIOS & OVMF UEFI)
+├── templates/                      # Flake project templates (`nix flake init -t ~/nixos#<lang>`) with multi-system flake.nix, .envrc & .gitignore
+│   ├── go/
+│   ├── node/
+│   ├── python/
+│   └── rust/
 ├── tests/
 │   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl/exit-node forwarding, heartbeat & Restic restore
 │   ├── workstation.nix             # NixOS VM integration test for workstation Brave policies, USBGuard, PAM U2F, sysctl, sudo, resolved, syshealth & Syncthing/Deskflow (tailscale0 firewall)
 │   └── workstation-backup.nix      # NixOS VM integration test for workstation Restic backup/restore, exclusions & freshness alerts
 ├── hosts/
 │   ├── hsiq/
-│   │   ├── default.nix             # Workstation host config (imports modules/workstation.nix)
+│   │   ├── default.nix             # Workstation host config (workstation + workstation-backup, AMD GPU, Secure Boot, USBGuard, battery conservation, Syncthing, Deskflow, KDE Connect, Pixel webcam)
 │   │   └── hardware-configuration.nix
 │   ├── installer/
 │   │   └── default.nix             # Custom minimal installer ISO with SSH key, Avahi, disko & nixos-bootstrap
@@ -96,15 +101,15 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
     ├── brave.nix                   # Declarative Brave extensions, Plasma browser integration & XDG MIME defaults
     ├── default.nix                 # User packages, nh, NixVim & Plasma options
-    ├── git.nix                     # Git identity, YubiKey SSH signing, aliases, rebase & zdiff3 defaults
+    ├── git.nix                     # Git identity, YubiKey SSH signing, aliases, rebase, zdiff3, delta & declarative lazygit (Catppuccin Mocha)
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
     ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror & v4l2loopback webcam, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
-    ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, aliases & tmux autostart
+    ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_phone`, `_syshealth`), aliases & tmux autostart
     ├── ssh.nix                     # SSH agent and GitHub/vault/steamdeck host config (YubiKey ed25519-sk + fallback)
     ├── steamdeck.nix               # Unified `deck` CLI (stream/status/sync-pair/harvest/mount/mode/vpn), Deskflow, Moonlight & Vicinae entry
-    ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator)
+    ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator, resurrect & continuum auto-save/restore)
     ├── vicinae.nix                 # Vicinae Qt6/Wayland launcher daemon (Catppuccin Mocha, layer-shell)
     └── nixvim/                     # Modular NixVim setup (exported as homeModules.nixvim & packages.<system>.nixvim)
         ├── default.nix             # Opt-in Home Manager module (myNixvim.enable)
@@ -127,6 +132,23 @@ nh os switch
 update
 ```
 
+### Workstation Health, Power & Displays (`hsiq`)
+
+```bash
+# Fleet & workstation health dashboard (supports --full, --vault, --deck, --phone, --all):
+syshealth
+syshealth --all
+
+# Toggle Lenovo laptop battery charge cap (~80% Long_Life vs 100% Standard):
+battery-mode status
+sudo battery-mode conservation
+sudo battery-mode full
+
+# Inspect or switch multi-monitor layouts (persisted per desk via KWin & synced to SDDM):
+displays status
+displays extend above   # or below | left | right | external | laptop
+```
+
 ### Deploy `vault` Over SSH (Tailscale, Rollback-Safe via `deploy-rs`)
 
 ```bash
@@ -142,7 +164,7 @@ nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 
 ```bash
 nix fmt
-nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, cli-scripts, deploy-rs
+nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, cli-scripts, templates, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-test
@@ -433,6 +455,13 @@ nix develop ~/nixos#node    # or Zsh alias: nnode (nodejs, pnpm, typescript, typ
 nix develop ~/nixos#rust    # or Zsh alias: nrust (rustc, cargo, clippy, rustfmt, rust-analyzer)
 ```
 
+Scaffold a new project repository with a standalone `flake.nix`, `.envrc` (`use flake`), and `.gitignore`:
+
+```bash
+nix flake init -t ~/nixos#go      # or #python, #node, #rust
+direnv allow
+```
+
 ## Keybindings Reference
 
 ### KDE Plasma 6
@@ -458,6 +487,15 @@ nix develop ~/nixos#rust    # or Zsh alias: nrust (rustc, cargo, clippy, rustfmt
 | `Meta + P` | Display mode OSD (Extend / External Only / Laptop Only / Mirror) |
 | `Meta + Esc` | Lock session |
 
+### Tmux
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl + H/J/K/L` | Navigate seamlessly across Neovim splits & tmux panes |
+| `<prefix> h/j/k/l` | Resize pane by 5 cells |
+| `<prefix> \|` / `<prefix> -` | Split pane horizontally / vertically in current working directory |
+| `<prefix> Ctrl-s` / `<prefix> Ctrl-r` | Manually save / restore tmux session (`tmux-resurrect`; also auto-saves every 15m via `tmux-continuum`) |
+
 ### NixVim (`Leader = Space`)
 
 | Shortcut | Action |
@@ -476,3 +514,4 @@ nix develop ~/nixos#rust    # or Zsh alias: nrust (rustc, cargo, clippy, rustfmt
 | `<leader>tt` / `<leader>tf` / `<leader>ts` / `<leader>tr` | Run nearest / file / suite / last test |
 | `Ctrl + H/J/K/L` | Navigate splits & tmux panes |
 | `<leader>y` / `<leader>Y` | Yank to system clipboard |
+| `<leader>p` (visual) | Paste without overwriting yank register |

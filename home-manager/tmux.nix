@@ -21,6 +21,20 @@
           set -g @catppuccin_flavour 'mocha'
         '';
       }
+      {
+        plugin = tmuxPlugins.resurrect;
+        extraConfig = ''
+          set -g @resurrect-capture-pane-contents 'on'
+          set -g @resurrect-strategy-nvim 'session'
+        '';
+      }
+      {
+        plugin = tmuxPlugins.continuum;
+        extraConfig = ''
+          set -g @continuum-restore 'on'
+          set -g @continuum-save-interval '15'
+        '';
+      }
     ];
     extraConfig = ''
       set -as terminal-overrides ",xterm-kitty:RGB,xterm-256color:RGB"

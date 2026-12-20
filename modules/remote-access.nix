@@ -24,7 +24,7 @@
       KbdInteractiveAuthentication = false;
       PermitRootLogin = lib.mkDefault "no";
       AllowAgentForwarding = false;
-      AllowTcpForwarding = false;
+      AllowTcpForwarding = lib.mkDefault false;
       X11Forwarding = false;
       PermitTunnel = "no";
       MaxAuthTries = 3;

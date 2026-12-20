@@ -43,6 +43,11 @@ in
       SystemCallArchitectures = "native";
     };
 
+    services.openssh.settings = {
+      AllowTcpForwarding = "local";
+      PermitOpen = "127.0.0.1:8384";
+    };
+
     networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {
       allowedTCPPorts = [ 22000 ];
       allowedUDPPorts = [ 22000 ];

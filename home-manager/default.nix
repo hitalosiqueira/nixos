@@ -36,7 +36,6 @@ in
     ripgrep
     fd
     jq
-    lazygit
     gh
     duf
     dust

@@ -1,0 +1,4 @@
+.direnv/
+result
+*.test
+*.out

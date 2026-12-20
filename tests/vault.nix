@@ -100,6 +100,8 @@ pkgs.testers.runNixOSTest {
     assert "PermitRootLogin no" in sshd_cfg, sshd_cfg
     assert "X11Forwarding no" in sshd_cfg, sshd_cfg
     assert "ClientAliveInterval 300" in sshd_cfg, sshd_cfg
+    assert "AllowTcpForwarding local" in sshd_cfg, sshd_cfg
+    assert "PermitOpen 127.0.0.1:8384" in sshd_cfg, sshd_cfg
     fw = vault.succeed("nft list table inet nixos-fw")
     ts_rules = [line for line in fw.splitlines() if 'iifname "tailscale0"' in line and "accept" in line]
     ts_blob = "\n".join(ts_rules)

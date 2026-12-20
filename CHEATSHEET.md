@@ -15,11 +15,13 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `battery-mode [status\|conservation\|full]` | Inspect or toggle laptop battery conservation mode (~80% `Long_Life` vs 100% `Standard`; `sudo` to change, Zsh tab-completed) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
 | `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
+| `nix flake init -t ~/nixos#<lang>` | Scaffold a new `go`/`python`/`node`/`rust` project (`flake.nix`, `.envrc`, `.gitignore`) |
 | `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
 | `y` | Launch Yazi TUI file manager (changes shell directory on exit) |
+| `lazygit` | Launch declarative Catppuccin Mocha TUI Git client (with `delta` pager) |
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
 | `Ctrl + R` / `Up` | Search local-only Atuin shell history (space-prefixed & secret commands are omitted) |
-| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS check, NixVim smoke test, and `deploy-rs` checks |
+| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS check, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
 
 ## KDE Plasma 6 (`hsiq`)
 
@@ -50,7 +52,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 
 ## Tmux & NixVim (`Leader = Space`)
 
-- Opening `kitty` auto-attaches to tmux session `main` (vi copy mode, 50k scrollback, `focus-events`, Kitty/Yazi image passthrough, cwd-preserving windows/splits, `renumber-windows`).
+- Opening `kitty` auto-attaches to tmux session `main` (vi copy mode, 50k scrollback, `focus-events`, Kitty/Yazi image passthrough, cwd-preserving windows/splits, `renumber-windows`, `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore).
 - **LSPs enabled**: `gopls`, `nixd` (`nixfmt`), `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`.
 
 | Shortcut | Context | Action |
@@ -58,6 +60,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `Ctrl + H / J / K / L` | Tmux + Neovim | Navigate seamlessly across Neovim splits & tmux panes |
 | `<prefix> h / j / k / l` | Tmux | Resize pane by 5 cells |
 | `<prefix> \|` / `<prefix> -` | Tmux | Split pane horizontally / vertically in current working directory |
+| `<prefix> Ctrl-s` / `<prefix> Ctrl-r` | Tmux | Manually save / restore tmux session (`tmux-resurrect`; also auto-saves every 15m) |
 | `<leader>sf` / `<leader>sw` | NixVim | Telescope find files / live grep |
 | `<leader>sb` / `<leader>so` | NixVim | Telescope open buffers / recent files |
 | `<leader>a` | NixVim | Grep word under cursor |

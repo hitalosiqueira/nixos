@@ -218,6 +218,25 @@
 
       formatter = forAllSystems (sys: nixpkgs.legacyPackages.${sys}.nixfmt-tree);
 
+      templates = {
+        go = {
+          path = ./templates/go;
+          description = "Go development environment (go, gopls, delve) with direnv";
+        };
+        python = {
+          path = ./templates/python;
+          description = "Python development environment (python3, uv, ruff, basedpyright) with direnv";
+        };
+        node = {
+          path = ./templates/node;
+          description = "Node.js/TypeScript development environment (nodejs, pnpm, typescript, typescript-language-server) with direnv";
+        };
+        rust = {
+          path = ./templates/rust;
+          description = "Rust development environment (rustc, cargo, clippy, rustfmt, rust-analyzer) with direnv";
+        };
+      };
+
       checks.${system} = {
         formatting =
           pkgs.runCommand "check-formatting"
