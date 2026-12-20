@@ -5,6 +5,7 @@
   ...
 }:
 let
+  systemdLib = import ../lib/systemd.nix;
   cfg = config.services.ntfyAlerts;
 
   notifyScript = pkgs.writeShellApplication {
@@ -96,26 +97,9 @@ in
         description = "Send ntfy.sh alert when %i fails";
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
-        serviceConfig = {
+        serviceConfig = systemdLib.hardenedServiceConfig // {
           Type = "oneshot";
           ExecStart = "${lib.getExe notifyScript} %i";
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          MemoryDenyWriteExecute = true;
-          SystemCallArchitectures = "native";
         };
       };
     }

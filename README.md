@@ -7,7 +7,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ## Hosts
 
 - **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
-- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite backups (before off-site Restic), an always-on Tailscale-only Syncthing peer, Tailscale exit-node routing, and Tailscale-only key-only SSH.
+- **`vault`** — Headless server running Vaultwarden, self-hosted `ntfy`, Atuin sync, Miniflux RSS, and Linkding bookmarks behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite + PostgreSQL + app-state Restic backups, an always-on Tailscale-only Syncthing peer, scheduled house chore reminders, Tailscale exit-node routing, and Tailscale-only key-only SSH.
 
 ## Features
 
@@ -18,16 +18,17 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - YubiKey FIDO2 SSH (`ed25519-sk`) and hardware Git commit signing (preferring `~/.ssh/id_ed25519_sk` with software `id_ed25519` fallback), OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`), and GnuPG agent (`pcscd`).
   - Physical port & kernel hardening: automatic session lock via `udev` on YubiKey removal, Thunderbolt device authorization (`boltd`), opt-in `USBGuard` (enabled on `hsiq`: allows boot-time devices, single-interface & multi-TT USB hubs, and YubiKey while blocking newly inserted unknown USB devices, with `usbguard-notifier` desktop popups and the `usb` CLI helper), `security.protectKernelImage`, and `kernel.sysrq = 0`.
   - UEFI Secure Boot (`lanzaboote`, capped at 10 generations, `systemd-boot` editor disabled) with `security.tpm2` userspace support and `nftables` firewall across all hosts.
-- **Self-Hosted Tailscale Vaultwarden (`vault`)**:
-  - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
+- **Self-Hosted Tailscale Services (`vault`)**:
+  - **Vaultwarden** (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served at `https://vault.tail04b7a1.ts.net` (`:443`) via Caddy with security headers.
+  - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), and **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL).
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
-  - Firewall allows HTTPS (443), key-only SSH (22), and Syncthing (22000) on `tailscale0` only.
+  - Firewall allows HTTPS (`443`, `8443–8446`), key-only SSH (`22`), and Syncthing (`22000`) on `tailscale0` only.
   - Always-on Tailscale-only Syncthing peer (`modules/syncthing-vault.nix`, localhost-only GUI `127.0.0.1:8384`, declaratively locked down with relays/global & local discovery/NAT/usage reporting disabled, systemd-hardened) so `hsiq`, Steam Deck, and Pixel can sync asynchronously.
-  - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) and monthly automated `restic-vaultwarden-verify` restore-drill timer (with SQLite `PRAGMA integrity_check` and `ntfy.sh` failure alerts) managed via `sops-nix` (`modules/vault-backup.nix`).
-  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `syncthing`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
+  - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) covering `/var/backup/vaultwarden`, daily `zstd`-compressed PostgreSQL dumps (`/var/backup/postgresql` for Atuin, Miniflux, and Linkding), `/var/lib/linkding`, and `/var/lib/ntfy-sh`, with automated integrity checks (`--read-data-subset=10%`) and monthly automated `restic-vaultwarden-verify` restore-drill timer (with SQLite `PRAGMA integrity_check` and push failure alerts) managed via `sops-nix` (`modules/vault-backup.nix`).
+  - Push failure alerts when `vaultwarden`, `caddy`, `postgresql`, `postgresqlBackup`, `ntfy-sh`, `atuin`, `miniflux`, `linkding`, `syncthing`, `chore-reminders-*`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
 - **Workstation Backups & Health (`hsiq`)**:
   - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`, `~/Sync/pixel`, `~/Sync/notes`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, monthly automated `restic-workstation-verify` canary restore-drill timer, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
-  - Unified `syshealth` fleet dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--all`) checking local kernel/Secure Boot/swap/battery/services/Syncthing harvest freshness alongside `vault`, Steam Deck, and Pixel status.
+  - Unified `syshealth` fleet dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--all`) checking local kernel/Secure Boot/swap/battery/services/Syncthing harvest freshness/Obsidian vault counts alongside `vault` (including PostgreSQL, `ntfy-sh`, Atuin, Miniflux, Linkding), Steam Deck, and Pixel status.
   - Hardware battery conservation (`workstation.laptop.batteryConservation.enable`, ~80% `Long_Life` cap via `udev` on Lenovo `BAT0`, with `battery-mode [status|conservation|full]` toggle) and zero-idle-CPU PipeWire `rnnoise` virtual microphone (`"Noise Canceling Microphone"`).
   - `earlyoom` enabled alongside `zramSwap` (with unencrypted disk swap disabled on `hsiq`) to keep the desktop responsive under heavy memory pressure without spilling RAM to unencrypted disk.
 - **Steam Deck (SteamOS) Integration (`hsiq` & `vault`)**:
@@ -42,7 +43,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Quick-capture `note` CLI (`home-manager/obsidian.nix`, Zsh tab-completed, aliases `ni`/`np`/`nl`/`nd`/`nw`/`nc`/`ns`/`notes`) for capturing ideas, projects, learnings, daily bullets, weekly schedules/chores, listing inbox items, `rg`+`fzf`+`bat` vault search, and Tailscale-only Syncthing pairing/status (`note sync-pair vault`, `note sync-pair pixel <device-id>`, `note sync-status`), paired with NixVim `obsidian.nvim` (`<leader>o*` keymaps, Telescope search, and built-in `obsidian-ls` wikilink completion).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_note`, `_phone`, `_syshealth`, `_usb`), and automatic attachment to the `main` tmux session.
-  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, global `.gitignore`, declarative `gh` (SSH protocol), declarative `lazygit` (Catppuccin Mocha + `delta` pager), `lazydocker` (wired to rootless Podman's user socket via `DOCKER_HOST`), `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `xh`, `doggo`, `mtr`, `duf`, `dust`, `shfmt`, `ffmpeg`, and `btop`.
+  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, global `.gitignore`, declarative `gh` (SSH protocol), declarative `lazygit` (Catppuccin Mocha + `delta` pager), `lazydocker` (wired to rootless Podman's user socket via `DOCKER_HOST`), `atuin` (encrypted `Ctrl-R` shell history syncing to `https://vault.tail04b7a1.ts.net:8444`), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `xh`, `doggo`, `mtr`, `duf`, `dust`, `shfmt`, `ffmpeg`, and `btop`.
   - **Unified Catppuccin Mocha** across `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding & 10k scrollback), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`, plus `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, `delta`, and `lazygit`.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with `nixfmt`, `ruff_format`, `gofmt`, `rustfmt`, `shfmt`, `prettierd`/`prettier`, and LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics & TODO panel), `todo-comments.nvim` (highlighted `TODO`/`FIXME` with Telescope & Trouble search), `flash.nvim` (fast jump & Treesitter selection via `<leader>j`/`<leader>J`), `indent-blankline.nvim`, `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
@@ -68,15 +69,20 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── AGENTS.md                       # Persistent workspace context automatically loaded by new agent sessions in `~/nixos`
 ├── flake.nix                       # Flake inputs, NixOS hosts, deploy-rs, apps (bootstrap-remote, test-vm, steamdeck-setup), checks, dev shells & templates (go, python, node, rust)
 ├── lib/
-│   └── identity.nix                # Shared username, full name, email, and SSH public keys
+│   ├── identity.nix                # Shared username, full name, email, and SSH public keys
+│   └── systemd.nix                 # Shared strict systemd service sandboxing baseline (`hardenedServiceConfig`)
 ├── modules/
+│   ├── atuin-server.nix            # Opt-in Tailscale-only Atuin shell history sync server behind Caddy (`:8444`, PostgreSQL)
 │   ├── chore-reminders.nix         # Opt-in sandboxed daily & weekly ntfy.sh house chore reminders read from synced Obsidian vault (`vault`)
 │   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, nftables, sysctl hardening, DNS-over-TLS, nvd diff, Avahi, Tailscale
-│   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy.sh alert module (`vault`, `hsiq`)
+│   ├── linkding.nix                # Opt-in Tailscale-only Linkding bookmark manager behind Caddy (`:8446`, PostgreSQL)
+│   ├── miniflux.nix                # Opt-in Tailscale-only Miniflux RSS reader behind Caddy (`:8445`, PostgreSQL)
+│   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy alert module (`vault`, `hsiq`)
+│   ├── ntfy-server.nix             # Opt-in Tailscale-only self-hosted ntfy push notification server behind Caddy (`:8443`)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
 │   ├── syncthing-vault.nix         # Always-on Tailscale-only Syncthing peer for `vault` (localhost GUI, systemd-hardened)
-│   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
-│   ├── vault-backup.nix            # Sandboxed sops-nix + Restic/Rclone off-site backups, integrity checks & `restic-vaultwarden-verify`
+│   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy + sops-nix
+│   ├── vault-backup.nix            # Sandboxed sops-nix + PostgreSQL + Restic/Rclone off-site backups, integrity checks & `restic-vaultwarden-verify`
 │   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
 │   ├── workstation.nix             # Reusable workstation aggregator importing `common.nix`, Home Manager, `lanzaboote`, and `modules/workstation/*`
 │   ├── workstation/
@@ -99,7 +105,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── python/
 │   └── rust/
 ├── tests/
-│   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, Caddy, SSH, firewall, sysctl/exit-node forwarding, heartbeat & Restic restore
+│   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, ntfy, Atuin, Miniflux, Linkding, chore-reminders, Caddy, SSH, firewall, sysctl/exit-node, heartbeat & PostgreSQL/Restic backup/restore
 │   ├── workstation.nix             # NixOS VM integration test for workstation Brave policies, USBGuard, PAM U2F, sysctl, sudo, resolved, syshealth & Syncthing/Deskflow (tailscale0 firewall)
 │   └── workstation-backup.nix      # NixOS VM integration test for workstation Restic backup/restore, exclusions & freshness alerts
 ├── hosts/
@@ -109,7 +115,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── installer/
 │   │   └── default.nix             # Custom minimal installer ISO with SSH key, Avahi, disko & nixos-bootstrap
 │   └── vault/
-│       ├── default.nix             # Headless Vaultwarden server (Tailscale-only SSH, Vaultwarden & Tailscale exit node)
+│       ├── default.nix             # Headless server (Tailscale-only SSH, Vaultwarden, ntfy, Atuin, Miniflux, Linkding, Syncthing, chore reminders & Tailscale exit node)
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
@@ -181,6 +187,18 @@ deploy-vault
 nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 ```
 
+#### First-Time Bootstrap for `vault` Services
+
+All `vault` services are served over Tailscale HTTPS via Caddy (`tailscale0` only):
+
+| Service | URL | One-Time Bootstrap |
+| --- | --- | --- |
+| Vaultwarden | `https://vault.tail04b7a1.ts.net` | Signups disabled after initial account creation |
+| ntfy (self-hosted) | `https://vault.tail04b7a1.ts.net:8443` | Test with `curl -d "hello" https://vault.tail04b7a1.ts.net:8443/test`; optionally point `alerts/ntfy_url` in SOPS here |
+| Atuin sync | `https://vault.tail04b7a1.ts.net:8444` | Temporarily set `services.vaultAtuin.openRegistration = true`, run `atuin register` + `atuin sync` on `hsiq`, then set back to `false` |
+| Miniflux (RSS) | `https://vault.tail04b7a1.ts.net:8445` | `ssh -t vault 'sudo miniflux-manage -create-admin'` |
+| Linkding (bookmarks) | `https://vault.tail04b7a1.ts.net:8446` | `ssh -t vault 'sudo linkding-manage createsuperuser'` |
+
 ### Format & Run Checks
 
 ```bash
@@ -221,12 +239,12 @@ sudo restic-workstation restore latest --target /tmp/hsiq-restore
 
 ### Off-Site `vault` Restic Backups to Google Drive (`sops-nix`)
 
-`vault` runs daily encrypted Restic backups of `/var/backup/vaultwarden` to Google Drive (`rclone:gdrive:vaultwarden-restic`, using least-privilege `drive.file` scope). Secrets live encrypted in `secrets/vault.yaml` for both your admin age key and `vault`'s SSH host key.
+`vault` runs daily encrypted Restic backups of `/var/backup/vaultwarden`, daily `zstd`-compressed PostgreSQL dumps (`/var/backup/postgresql/all.sql.zstd` for Atuin, Miniflux, and Linkding), `/var/lib/linkding`, and `/var/lib/ntfy-sh` to Google Drive (`rclone:gdrive:vaultwarden-restic`, using least-privilege `drive.file` scope). Secrets live encrypted in `secrets/vault.yaml` for both your admin age key and `vault`'s SSH host key.
 
 To trigger or inspect backups manually on `vault`:
 
 ```bash
-ssh hsiq@vault 'sudo systemctl start backup-vaultwarden.service restic-backups-vaultwarden.service'
+ssh hsiq@vault 'sudo systemctl start backup-vaultwarden.service postgresqlBackup.service restic-backups-vaultwarden.service'
 ssh hsiq@vault 'sudo restic-vaultwarden snapshots'
 ssh hsiq@vault 'sudo restic-vaultwarden-verify'
 ```
@@ -257,6 +275,20 @@ If `vault`'s NVMe fails or you rebuild `vault` on new hardware:
      sudo rm -rf /tmp/vw-restore
      sudo systemctl start vaultwarden.service
      sudo systemctl status vaultwarden.service --no-pager
+   '
+   ```
+4. Optionally restore PostgreSQL databases (`atuin`, `miniflux`, `linkding`) and Linkding assets from the same snapshot:
+   ```bash
+   ssh hsiq@vault '
+     set -euo pipefail
+     sudo systemctl stop atuin.service miniflux.service linkding.service linkding-background-tasks.service
+     sudo rm -rf /tmp/vault-restore
+     sudo restic-vaultwarden restore latest --target /tmp/vault-restore
+     zstdcat /tmp/vault-restore/var/backup/postgresql/all.sql.zstd | sudo -u postgres psql -v ON_ERROR_STOP=1
+     sudo cp -a /tmp/vault-restore/var/lib/linkding/. /var/lib/linkding/
+     sudo chown -R linkding:linkding /var/lib/linkding
+     sudo rm -rf /tmp/vault-restore
+     sudo systemctl start atuin.service miniflux.service linkding.service linkding-background-tasks.service
    '
    ```
 
@@ -460,7 +492,7 @@ Google Antigravity CLI (`agy`) is installed via `home-manager/antigravity.nix` a
 - **Persistent session context**:
   - **Workspace** (`AGENTS.md` at repo root): automatically loaded in every new session inside `~/nixos` (hosts, architecture, invariants, skills, and verification commands).
   - **Global** (`home-manager/GEMINI.md` → `~/.gemini/config/GEMINI.md`): automatically loaded in every new `agy` session across all directories (workflow preferences, workstation/fleet environment, and dev stacks).
-- **Global skills** (`~/.gemini/config/skills/`, active in any directory): stored under `home-manager/skills/<name>/SKILL.md` (`learn-anything`, `commit-message`) and linked per-file via `home.file` so `~/.gemini/config/skills/` remains writable for ad-hoc skills.
+- **Global skills** (`~/.gemini/config/skills/`, active in any directory): stored under `home-manager/skills/<name>/SKILL.md` (`learn-anything`, `commit-message`, `vault-projects`) and linked per-file via `home.file` so `~/.gemini/config/skills/` remains writable for ad-hoc skills.
 - **Workspace skills** (active only inside `~/nixos`): stored under `.agents/skills/<name>/SKILL.md` (`declarative-nixos`).
 - **Validation**: `nix flake check` (`checks.x86_64-linux.skills`) validates YAML frontmatter, directory/name matching, the 24 KB per-file rule cap on `AGENTS.md` / `GEMINI.md`, and Home Manager wiring.
 

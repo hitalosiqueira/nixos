@@ -6,7 +6,10 @@
   ...
 }:
 let
+  systemdLib = import ../lib/systemd.nix;
   cfg = config.services.vaultBackup;
+  pgEnabled = config.services.postgresql.enable;
+  pgBackupDir = "/var/backup/postgresql";
   useSops = cfg.passwordFile == null;
   effectivePasswordFile =
     if cfg.passwordFile != null then cfg.passwordFile else config.sops.secrets."restic/password".path;
@@ -137,10 +140,23 @@ in
 
     environment.systemPackages = [ verifyScript ];
 
+    services.postgresqlBackup = lib.mkIf pgEnabled {
+      enable = true;
+      backupAll = true;
+      location = pgBackupDir;
+      compression = "zstd";
+      startAt = "daily";
+    };
+
     services.restic.backups.vaultwarden = {
       inherit (cfg) repository timerConfig;
       initialize = true;
-      paths = [ config.services.vaultwarden.backupDir ];
+      paths = [
+        config.services.vaultwarden.backupDir
+      ]
+      ++ lib.optional pgEnabled pgBackupDir
+      ++ lib.optional config.services.linkding.enable config.services.linkding.dataDir
+      ++ lib.optional config.services.ntfy-sh.enable "/var/lib/ntfy-sh";
       passwordFile = effectivePasswordFile;
       runCheck = true;
       checkOpts = [
@@ -161,27 +177,14 @@ in
         after = [
           "network-online.target"
           "backup-vaultwarden.service"
-        ];
+        ]
+        ++ lib.optional pgEnabled "postgresqlBackup.service";
         wants = [ "network-online.target" ];
-        requires = [ "backup-vaultwarden.service" ];
-        serviceConfig = {
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          MemoryDenyWriteExecute = true;
-          SystemCallArchitectures = "native";
+        requires = [
+          "backup-vaultwarden.service"
+        ]
+        ++ lib.optional pgEnabled "postgresqlBackup.service";
+        serviceConfig = systemdLib.hardenedServiceConfig // {
           ReadWritePaths = lib.optional isLocalRepo cfg.repository;
         };
       };
@@ -191,27 +194,10 @@ in
         description = "Monthly Vaultwarden Restic restore drill and SQLite integrity check";
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
-        serviceConfig = {
+        serviceConfig = systemdLib.hardenedServiceConfig // {
           Type = "oneshot";
           ExecStart = lib.getExe verifyScript;
           CacheDirectory = "restic-backups-vaultwarden";
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          MemoryDenyWriteExecute = true;
-          SystemCallArchitectures = "native";
           Nice = 19;
           IOSchedulingClass = "idle";
           ReadWritePaths = lib.optional isLocalRepo cfg.repository;

@@ -122,7 +122,9 @@ in
       enable = true;
       enableZshIntegration = true;
       settings = {
-        auto_sync = false;
+        auto_sync = true;
+        sync_frequency = "10m";
+        sync_address = "https://vault.tail04b7a1.ts.net:8444";
         update_check = false;
         filter_mode_shell_up_key_binding = "session";
         style = "compact";

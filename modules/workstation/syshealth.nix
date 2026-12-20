@@ -119,6 +119,13 @@ let
         PIXEL_COUNT="$(find "$PIXEL_DIR" -mindepth 1 -maxdepth 2 2>/dev/null | wc -l)"
         printf 'Pixel sync dir:     %s (%s entries)\n' "$PIXEL_DIR" "$PIXEL_COUNT"
       fi
+      NOTES_DIR="/home/${identity.username}/Sync/notes"
+      if [ -d "$NOTES_DIR" ]; then
+        NOTES_TOTAL="$(find "$NOTES_DIR" -name '*.md' ! -path '*/.obsidian/*' ! -path '*/.trash/*' 2>/dev/null | wc -l)"
+        INBOX_COUNT="$(find "$NOTES_DIR/00-Inbox" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l)"
+        PROJ_COUNT="$(find "$NOTES_DIR/10-Projects" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l)"
+        printf 'Obsidian vault:     %s (%s notes, %s inbox, %s projects)\n' "$NOTES_DIR" "$NOTES_TOTAL" "$INBOX_COUNT" "$PROJ_COUNT"
+      fi
 
       section "Disk Usage"
       df -h / /boot 2>/dev/null || df -h /
@@ -167,7 +174,7 @@ let
             echo "Kernel:  OK ($(uname -r))"
           fi
           echo "Disk /:  $(df -h / --output=used,size,pcent | tail -n 1 | tr -s " ")"
-          for svc in vaultwarden caddy tailscaled syncthing smartd; do
+          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding smartd; do
             if systemctl cat "$svc.service" >/dev/null 2>&1; then
               printf "%-16s %s\n" "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
             fi

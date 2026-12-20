@@ -7,6 +7,7 @@
 }:
 let
   identity = import ../../lib/identity.nix;
+  systemdLib = import ../../lib/systemd.nix;
 
   sddmSyncKwinOutputs = pkgs.writeShellApplication {
     name = "sddm-sync-kwin-outputs";
@@ -204,28 +205,12 @@ in
           description = "Sync Plasma KWin multi-monitor layout to SDDM";
           wantedBy = [ "multi-user.target" ];
           unitConfig.ConditionPathExists = "/home/${identity.username}/.config/kwinoutputconfig.json";
-          serviceConfig = {
+          serviceConfig = systemdLib.hardenedServiceConfig // {
             Type = "oneshot";
             ExecStart = lib.getExe sddmSyncKwinOutputs;
-            NoNewPrivileges = true;
-            PrivateTmp = true;
-            PrivateDevices = true;
             PrivateNetwork = true;
-            ProtectSystem = "strict";
             ProtectHome = "read-only";
             ReadWritePaths = [ "/var/lib/sddm/.config" ];
-            ProtectKernelTunables = true;
-            ProtectKernelModules = true;
-            ProtectControlGroups = true;
-            ProtectClock = true;
-            ProtectHostname = true;
-            ProtectKernelLogs = true;
-            RestrictNamespaces = true;
-            RestrictRealtime = true;
-            RestrictSUIDSGID = true;
-            LockPersonality = true;
-            MemoryDenyWriteExecute = true;
-            SystemCallArchitectures = "native";
           };
         };
       }

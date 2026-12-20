@@ -5,7 +5,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) flake managing workstatio
 ## Hosts
 
 - **`hsiq`** (`hosts/hsiq/default.nix`) — Primary workstation: KDE Plasma 6 (Wayland + `plasma-manager`), Home Manager, NixVim, AMD GPU, UEFI Secure Boot (`lanzaboote`), YubiKey PAM U2F/udev, USBGuard, Lenovo battery conservation, PipeWire RNNoise mic, Tailscale-locked Syncthing/Deskflow/KDE Connect, `v4l2loopback` Pixel webcam, and daily Restic backups.
-- **`vault`** (`hosts/vault/default.nix`) — Headless server over Tailscale: Vaultwarden behind Caddy HTTPS (`https://vault.tail04b7a1.ts.net`), daily SQLite + off-site Restic backups, always-on Tailscale-only Syncthing peer, `ntfy.sh` failure/heartbeat alerts, and Tailscale exit-node routing.
+- **`vault`** (`hosts/vault/default.nix`) — Headless server over Tailscale: Vaultwarden (`:443`), self-hosted `ntfy` (`:8443`), Atuin sync (`:8444`), Miniflux RSS (`:8445`), and Linkding bookmarks (`:8446`) behind Caddy HTTPS (`https://vault.tail04b7a1.ts.net`), daily SQLite + PostgreSQL + app-state off-site Restic backups, always-on Tailscale-only Syncthing peer, scheduled house chore reminders, push failure/heartbeat alerts, and Tailscale exit-node routing.
 - **`installer`** (`hosts/installer/default.nix`) — Custom minimal live ISO with pre-authorized SSH key, Avahi, `disko`, `sops`/`age`, and `nixos-bootstrap`.
 
 ## Repository Map
@@ -13,11 +13,11 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) flake managing workstatio
 | Path | Responsibility |
 | :--- | :--- |
 | `flake.nix` | Flake inputs, hosts, `deploy-rs`, apps (`bootstrap-remote`, `test-vm`, `steamdeck-setup`), devShells, templates, and checks |
-| `lib/identity.nix` | Shared `username`, `fullName`, `email`, and `sshKeys` |
+| `lib/` | Shared `identity.nix` (`username`, `fullName`, `email`, `sshKeys`) and `systemd.nix` (`hardenedServiceConfig`) |
 | `modules/common.nix` | Cross-host Nix settings, GC, `zramSwap`, `nftables`, sysctl hardening, DoT, Avahi, Tailscale |
 | `modules/workstation.nix` + `modules/workstation/` | Reusable workstation subsystems (`desktop`, `devices`, `hardware`, `security`, `syshealth`) |
-| `modules/*.nix` | Server & backup modules (`vaultwarden`, `vault-backup`, `vault-alerts`, `syncthing-vault`, `workstation-backup`, `ntfy-alerts`, `remote-access`) |
-| `home-manager/` | User modules (`antigravity`, `brave`, `git`, `kitty`, `mpv`, `nixvim/`, `phone`, `plasma`, `shell`, `skills/`, `ssh`, `steamdeck`, `tmux`, `vicinae`) |
+| `modules/*.nix` | Server & backup modules (`vaultwarden`, `ntfy-server`, `atuin-server`, `miniflux`, `linkding`, `chore-reminders`, `vault-backup`, `vault-alerts`, `syncthing-vault`, `workstation-backup`, `ntfy-alerts`, `remote-access`) |
+| `home-manager/` | User modules (`antigravity`, `brave`, `git`, `kdeconnect`, `kitty`, `mpv`, `nixvim/`, `obsidian`, `phone`, `plasma`, `shell`, `skills/`, `ssh`, `steamdeck`, `tmux`, `vicinae`) |
 | `secrets/` | SOPS-encrypted host secrets (`hsiq.yaml`, `vault.yaml`; recipients in `.sops.yaml`) |
 | `scripts/` | Bootstrap, Steam Deck provisioning, and local QEMU VM test harness (linted by `shellcheck`) |
 | `templates/` | Standalone project templates (`go`, `node`, `python`, `rust`) |
@@ -38,6 +38,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) flake managing workstatio
 - **`declarative-nixos`** (`.agents/skills/declarative-nixos/SKILL.md`): Activate for any NixOS/Home Manager/host/flake/script/template change in this repo.
 - **`commit-message`** (`~/.gemini/config/skills/commit-message/SKILL.md`): Auto-detects this repo's imperative lowercase git history (`add ...`, `fix ...`, `update ...`, `document ...`).
 - **`learn-anything`** (`~/.gemini/config/skills/learn-anything/SKILL.md`): Adaptive interactive tutor.
+- **`vault-projects`** (`~/.gemini/config/skills/vault-projects/SKILL.md`): Read, triage, scope, and track desired projects stored in `~/Sync/notes`.
 
 ## Verification & Deploy Commands
 

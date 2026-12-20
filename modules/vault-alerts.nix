@@ -6,7 +6,11 @@
   ...
 }:
 let
+  systemdLib = import ../lib/systemd.nix;
   cfg = config.services.vaultAlerts;
+  choreEnabled = lib.attrByPath [ "services" "choreReminders" "enable" ] false config;
+  choreDaily = lib.attrByPath [ "services" "choreReminders" "dailyCalendar" ] null config;
+  choreWeekly = lib.attrByPath [ "services" "choreReminders" "weeklyCalendar" ] null config;
   effectiveUrlFile =
     if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
 
@@ -15,6 +19,11 @@ let
     "caddy"
     "tailscaled"
   ]
+  ++ lib.optional config.services.postgresql.enable "postgresql"
+  ++ lib.optional config.services.ntfy-sh.enable "ntfy-sh"
+  ++ lib.optional config.services.atuin.enable "atuin"
+  ++ lib.optional config.services.miniflux.enable "miniflux"
+  ++ lib.optional config.services.linkding.enable "linkding"
   ++ lib.optional config.services.syncthing.enable "syncthing"
   ++ lib.optional cfg.smartd.enable "smartd";
 
@@ -193,7 +202,20 @@ in
         ++ lib.optional (
           config.services.vaultBackup.enable && config.services.vaultBackup.verifyTimer.enable
         ) "restic-vaultwarden-verify"
+        ++ lib.optionals config.services.postgresql.enable [
+          "postgresql"
+        ]
+        ++ lib.optional config.services.postgresqlBackup.enable "postgresqlBackup"
+        ++ lib.optional config.services.ntfy-sh.enable "ntfy-sh"
+        ++ lib.optional config.services.atuin.enable "atuin"
+        ++ lib.optional config.services.miniflux.enable "miniflux"
+        ++ lib.optionals config.services.linkding.enable [
+          "linkding"
+          "linkding-background-tasks"
+        ]
         ++ lib.optional config.services.syncthing.enable "syncthing"
+        ++ lib.optional (choreEnabled && choreDaily != null) "chore-reminders-daily"
+        ++ lib.optional (choreEnabled && choreWeekly != null) "chore-reminders-weekly"
         ++ lib.optional cfg.heartbeat.enable "vault-heartbeat";
     };
 
@@ -203,27 +225,10 @@ in
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         environment.XDG_CACHE_HOME = "/var/cache/vault-heartbeat";
-        serviceConfig = {
+        serviceConfig = systemdLib.hardenedServiceConfig // {
           Type = "oneshot";
           ExecStart = lib.getExe heartbeatScript;
           CacheDirectory = "vault-heartbeat";
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          MemoryDenyWriteExecute = true;
-          SystemCallArchitectures = "native";
         };
       };
     };

@@ -7,6 +7,7 @@
 }:
 let
   identity = import ../lib/identity.nix;
+  systemdLib = import ../lib/systemd.nix;
   cfg = config.services.workstationBackup;
   homeDir = "/home/${cfg.user}";
   useSops = cfg.passwordFile == null;
@@ -384,24 +385,8 @@ in
       restic-backups-workstation = {
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
-        serviceConfig = {
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
+        serviceConfig = systemdLib.hardenedServiceConfig // {
           ProtectHome = "read-only";
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          MemoryDenyWriteExecute = true;
-          SystemCallArchitectures = "native";
           Nice = 19;
           IOSchedulingClass = "idle";
           ReadWritePaths = lib.optional isLocalRepo cfg.repository;
@@ -413,27 +398,10 @@ in
         description = "Monthly workstation Restic restore drill (canary restore & integrity check)";
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
-        serviceConfig = {
+        serviceConfig = systemdLib.hardenedServiceConfig // {
           Type = "oneshot";
           ExecStart = lib.getExe verifyScript;
           CacheDirectory = "restic-backups-workstation";
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          MemoryDenyWriteExecute = true;
-          SystemCallArchitectures = "native";
           Nice = 19;
           IOSchedulingClass = "idle";
           ReadWritePaths = lib.optional isLocalRepo cfg.repository;
@@ -446,27 +414,11 @@ in
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         environment.XDG_CACHE_HOME = "/var/cache/workstation-backup-check";
-        serviceConfig = {
+        serviceConfig = systemdLib.hardenedServiceConfig // {
           Type = "oneshot";
           ExecStart = lib.getExe freshnessCheckScript;
           CacheDirectory = "workstation-backup-check";
-          NoNewPrivileges = true;
-          PrivateTmp = true;
-          PrivateDevices = true;
-          ProtectSystem = "strict";
           ProtectHome = if cfg.freshnessCheck.stampFiles != [ ] then "read-only" else true;
-          ProtectKernelTunables = true;
-          ProtectKernelModules = true;
-          ProtectControlGroups = true;
-          ProtectClock = true;
-          ProtectHostname = true;
-          ProtectKernelLogs = true;
-          RestrictNamespaces = true;
-          RestrictRealtime = true;
-          RestrictSUIDSGID = true;
-          LockPersonality = true;
-          MemoryDenyWriteExecute = true;
-          SystemCallArchitectures = "native";
         };
       };
     };

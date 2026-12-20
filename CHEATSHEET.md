@@ -12,7 +12,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
 | `note <cmd>` (`ni`, `np`, `nl`, `nd`, `nw`, `nc`, `ns`, `notes`) | Obsidian vault (`~/Sync/notes`) quick-capture, chores & Syncthing sync (`idea [--quick]`, `project`, `learn`, `daily [text]`, `weekly [task]`, `chores`, `inbox`, `search`, `open`, `sync-pair vault\|pixel <id>`, `sync-status`; Zsh tab-completed) |
 | `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
-| `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; `--all` checks `hsiq`, `vault`, Steam Deck, and Pixel) |
+| `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; checks Obsidian vault stats, `vault` services, Steam Deck, and Pixel) |
 | `battery-mode [status\|conservation\|full]` | Inspect or toggle laptop battery conservation mode (~80% `Long_Life` vs 100% `Standard`; `sudo` to change, Zsh tab-completed) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
 | `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
@@ -23,7 +23,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `xh` / `doggo` / `mtr` / `ffmpeg` | Modern HTTP client, DNS lookup, network traceroute, and media CLI tools |
 | `mpv` / `gamemoderun <cmd>` | Wayland hardware-accelerated video player (`uosc`, `thumbfast`, `mpris`) / GameMode performance wrapper |
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
-| `Ctrl + R` / `Up` | Search local-only Atuin shell history (space-prefixed & secret commands are omitted) |
+| `Ctrl + R` / `Up` | Search Atuin shell history (encrypted sync to `https://vault.tail04b7a1.ts.net:8444`; space-prefixed & secret commands are omitted) |
 | `agy` | Google Antigravity CLI (context: `AGENTS.md` + `~/.gemini/config/GEMINI.md`; global skills: `learn-anything`, `commit-message`, `vault-projects`; workspace: `declarative-nixos`) |
 | `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS & skills checks, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
 
@@ -94,7 +94,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
 | Noise-canceling microphone (PipeWire RNNoise) | Select **Noise Canceling Microphone** in KDE Plasma Audio Settings or browser/call apps (0% idle CPU) |
-| Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
+| Access self-hosted `vault` services (Tailscale only) | Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446` on `https://vault.tail04b7a1.ts.net` |
+| Bootstrap `vault` Miniflux / Linkding / Atuin accounts | `ssh -t vault 'sudo miniflux-manage -create-admin'` / `ssh -t vault 'sudo linkding-manage createsuperuser'` / `atuin register && atuin sync` |
 | Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`kdeconnect-sync-peers` auto-registers Tailscale peer IPs; add `100.69.146.0` on Android for bidirectional wake) |
 | Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |
 
@@ -125,7 +126,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | List workstation backup snapshots | `sudo restic-workstation snapshots` |
 | Run workstation restore-drill check (also runs monthly via timer) | `sudo restic-workstation-verify` (1% check + canary restore to temp dir) |
 | Restore workstation backup to `/tmp` | `sudo restic-workstation restore latest --target /tmp/hsiq-restore` |
-| List `vault` backup snapshots | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` |
+| List `vault` backup snapshots | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` (covers Vaultwarden SQLite, PostgreSQL `all.sql.zstd`, `/var/lib/linkding`, `/var/lib/ntfy-sh`) |
 | Run `vault` restore-drill & SQLite check (also runs monthly via timer) | `ssh hsiq@vault 'sudo restic-vaultwarden-verify'` (5% check + SQLite `PRAGMA integrity_check`) |
 | Test installer & config in local QEMU VM | `nix run ~/nixos#test-vm` (clean up with `./scripts/test-vm.sh --clean`) |
 | Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#workstation-backup-test`) |

@@ -13,7 +13,14 @@ pkgs.testers.runNixOSTest {
         ../modules/vault-backup.nix
         ../modules/vault-alerts.nix
         ../modules/syncthing-vault.nix
+        ../modules/chore-reminders.nix
+        ../modules/ntfy-server.nix
+        ../modules/atuin-server.nix
+        ../modules/miniflux.nix
+        ../modules/linkding.nix
       ];
+
+      virtualisation.memorySize = 2048;
 
       networking.hostName = "vault";
 
@@ -37,6 +44,16 @@ pkgs.testers.runNixOSTest {
       };
 
       services.vaultSyncthing.enable = true;
+
+      services.choreReminders = {
+        enable = true;
+        urlFile = "/run/test-ntfy-url";
+      };
+
+      services.vaultNtfy.enable = true;
+      services.vaultAtuin.enable = true;
+      services.vaultMiniflux.enable = true;
+      services.vaultLinkding.enable = true;
 
       environment.systemPackages = [
         pkgs.caddy
@@ -108,6 +125,8 @@ pkgs.testers.runNixOSTest {
     assert "22" in ts_blob, f"Expected Tailscale SSH port 22 in nftables rules:\n{fw}"
     assert "443" in ts_blob, f"Expected Tailscale HTTPS port 443 in nftables rules:\n{fw}"
     assert "22000" in ts_blob, f"Expected Tailscale Syncthing port 22000 in nftables rules:\n{fw}"
+    for port in ["8443", "8444", "8445", "8446"]:
+        assert port in ts_blob, f"Expected Tailscale service port {port} in nftables rules:\n{fw}"
 
     # 4b. Syncthing is active with localhost-only GUI
     vault.wait_for_unit("syncthing.service")
@@ -115,6 +134,24 @@ pkgs.testers.runNixOSTest {
     st_listen = vault.succeed("ss -tlnH 'sport = :8384'")
     assert "127.0.0.1:8384" in st_listen, st_listen
     assert "0.0.0.0:8384" not in st_listen, st_listen
+
+    # 4c. Self-hosted services (ntfy, Atuin, Miniflux, Linkding) bind localhost-only and pass health checks
+    vault.wait_for_unit("postgresql.service")
+    for unit, port, health_url in [
+        ("ntfy-sh.service", 2586, "http://127.0.0.1:2586/v1/health"),
+        ("atuin.service", 8888, "http://127.0.0.1:8888/healthz"),
+        ("miniflux.service", 8080, "http://127.0.0.1:8080/healthcheck"),
+        ("linkding.service", 9090, "http://127.0.0.1:9090/health"),
+    ]:
+        vault.wait_for_unit(unit)
+        vault.wait_for_open_port(port)
+        svc_listen = vault.succeed(f"ss -tlnH 'sport = :{port}'")
+        assert f"127.0.0.1:{port}" in svc_listen, f"Expected {unit} on 127.0.0.1:{port}, got: {svc_listen}"
+        assert f"0.0.0.0:{port}" not in svc_listen, f"{unit} should not bind 0.0.0.0: {svc_listen}"
+        vault.succeed(f"curl -fsS {health_url}")
+        on_fail = vault.succeed(f"systemctl show {unit} -p OnFailure --value").strip()
+        assert "notify-failure@" in on_fail, f"Expected OnFailure on {unit}, got: {on_fail}"
+    vault.succeed("miniflux-manage -flush-sessions")
 
     # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2 + exit-node forwarding)
     assert vault.succeed("sysctl -n net.ipv4.tcp_syncookies").strip() == "1"
@@ -164,8 +201,12 @@ pkgs.testers.runNixOSTest {
     assert "NoNewPrivileges=yes" in restic_unit, restic_unit
     assert "MemoryDenyWriteExecute=yes" in restic_unit, restic_unit
     vault.succeed("systemctl start restic-backups-vaultwarden.service")
+    vault.succeed("test -f /var/backup/postgresql/all.sql.zstd")
     snap_count = vault.succeed("restic-vaultwarden snapshots --json | jq length").strip()
     assert snap_count == "1", f"Expected 1 Restic snapshot, got: {snap_count}"
+    snap_paths = vault.succeed("restic-vaultwarden ls latest")
+    assert "/var/backup/postgresql/all.sql.zstd" in snap_paths, snap_paths
+    assert "/var/lib/linkding" in snap_paths, snap_paths
     verify_out = vault.succeed("restic-vaultwarden-verify")
     assert "SQLite integrity: ok" in verify_out, verify_out
     vault.wait_for_unit("restic-vaultwarden-verify.timer")
@@ -204,6 +245,8 @@ pkgs.testers.runNixOSTest {
     assert '"title": "vault: weekly heartbeat"' in hb_ok, hb_ok
     assert '"priority": "low"' in hb_ok, hb_ok
     assert "Latest backup:" in hb_ok, hb_ok
+    for svc in ["postgresql: active", "ntfy-sh: active", "atuin: active", "miniflux: active", "linkding: active"]:
+        assert svc in hb_ok, f"Expected {svc} in heartbeat body: {hb_ok}"
 
     vault.succeed("systemctl stop vaultwarden.service")
     vault.succeed("rm -f /run/ntfy-received.json")
@@ -214,5 +257,28 @@ pkgs.testers.runNixOSTest {
     assert '"priority": "high"' in hb_warn, hb_warn
     assert "Service vaultwarden is inactive" in hb_warn, hb_warn
     vault.succeed("systemctl start vaultwarden.service")
+
+    # 9. Chore reminders read synced Obsidian vault and deliver daily & weekly alerts + OnFailure wiring
+    for unit in ["chore-reminders-daily.service", "chore-reminders-weekly.service"]:
+        cr_fail = vault.succeed(f"systemctl show {unit} -p OnFailure --value").strip()
+        assert "notify-failure@" in cr_fail, f"Expected OnFailure on {unit}, got: {cr_fail}"
+    vault.succeed("""
+      mkdir -p /var/lib/syncthing/notes/30-Areas /var/lib/syncthing/notes/Weekly
+      DAY="$(LC_ALL=C date +%A)"
+      printf '## Weekly Schedule\n\n### %s\n- [ ] Take out trash\n- [x] Already done\n' "$DAY" > /var/lib/syncthing/notes/30-Areas/House.md
+    """)
+    vault.succeed("rm -f /run/ntfy-received.json")
+    vault.succeed("systemctl start chore-reminders-daily.service")
+    vault.wait_for_file("/run/ntfy-received.json")
+    cr_daily = vault.succeed("cat /run/ntfy-received.json")
+    assert "House chores (" in cr_daily, cr_daily
+    assert "Take out trash" in cr_daily, cr_daily
+    assert "Already done" not in cr_daily, cr_daily
+
+    vault.succeed("rm -f /run/ntfy-received.json")
+    vault.succeed("systemctl start chore-reminders-weekly.service")
+    vault.wait_for_file("/run/ntfy-received.json")
+    cr_weekly = vault.succeed("cat /run/ntfy-received.json")
+    assert "Weekly reset & house schedule" in cr_weekly, cr_weekly
   '';
 }

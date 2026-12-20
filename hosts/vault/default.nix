@@ -13,6 +13,10 @@ in
     ../../modules/vault-alerts.nix
     ../../modules/syncthing-vault.nix
     ../../modules/chore-reminders.nix
+    ../../modules/ntfy-server.nix
+    ../../modules/atuin-server.nix
+    ../../modules/miniflux.nix
+    ../../modules/linkding.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -63,6 +67,12 @@ in
 
   # Scheduled daily & weekly ntfy.sh house chore reminders read from /var/lib/syncthing/notes.
   services.choreReminders.enable = true;
+
+  # Self-hosted Tailscale-only services behind Caddy HTTPS (ports 8443-8446).
+  services.vaultNtfy.enable = true;
+  services.vaultAtuin.enable = true;
+  services.vaultMiniflux.enable = true;
+  services.vaultLinkding.enable = true;
 
   system.stateVersion = "26.05";
 }

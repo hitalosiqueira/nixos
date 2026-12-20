@@ -5,6 +5,7 @@
   ...
 }:
 let
+  systemdLib = import ../lib/systemd.nix;
   cfg = config.services.choreReminders;
   effectiveUrlFile =
     if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
@@ -94,26 +95,9 @@ let
     description = desc;
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    serviceConfig = {
+    serviceConfig = systemdLib.hardenedServiceConfig // {
       Type = "oneshot";
       ExecStart = "${lib.getExe reminderScript} ${mode}";
-      NoNewPrivileges = true;
-      PrivateTmp = true;
-      PrivateDevices = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      ProtectKernelTunables = true;
-      ProtectKernelModules = true;
-      ProtectControlGroups = true;
-      ProtectClock = true;
-      ProtectHostname = true;
-      ProtectKernelLogs = true;
-      RestrictNamespaces = true;
-      RestrictRealtime = true;
-      RestrictSUIDSGID = true;
-      LockPersonality = true;
-      MemoryDenyWriteExecute = true;
-      SystemCallArchitectures = "native";
       ReadOnlyPaths = [ cfg.vaultDir ];
     };
   };
