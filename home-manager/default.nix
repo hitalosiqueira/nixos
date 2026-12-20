@@ -10,6 +10,7 @@ in
   imports = [
     inputs.self.homeModules.nixvim
     inputs.nix-index-database.homeModules.nix-index
+    ./antigravity.nix
     ./brave.nix
     ./kitty.nix
     ./mpv.nix
@@ -45,7 +46,6 @@ in
     mtr
     ffmpeg
     deploy-rs
-    google-antigravity-cli # comando: agy
   ];
 
   programs.home-manager.enable = true;

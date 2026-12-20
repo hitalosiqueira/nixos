@@ -44,12 +44,15 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with `nixfmt`, `ruff_format`, `gofmt`, `rustfmt`, `shfmt`, `prettierd`/`prettier`, and LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics & TODO panel), `todo-comments.nvim` (highlighted `TODO`/`FIXME` with Telescope & Trouble search), `flash.nvim` (fast jump & Treesitter selection via `<leader>j`/`<leader>J`), `indent-blankline.nvim`, `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
-- **Applications, Media & Hardware QoL**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Wayland hardware-accelerated `mpv` (`uosc`, `thumbfast`, `mpris` Plasma media controls, default video MIME handler), `programs.gamemode`, CUPS (`gutenprint`) + driverless `sane-airscan` scanning, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
+- **Applications, Media & Hardware QoL**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Wayland hardware-accelerated `mpv` (`uosc`, `thumbfast`, `mpris` Plasma media controls, default video MIME handler), `programs.gamemode`, CUPS (`gutenprint`) + driverless `sane-airscan` scanning, Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`) with declarative global skills (`learn-anything`, `commit-message` in `~/.gemini/config/skills/`) and workspace `declarative-nixos` skill (`.agents/skills/`), `scrcpy`, and `android-tools`.
 
 ## Repository Structure
 
 ```text
 .
+├── .agents/
+│   └── skills/
+│       └── declarative-nixos/      # Workspace Antigravity skill (declarative NixOS rules & README/CHEATSHEET sync)
 ├── .envrc                          # Automatic direnv activation for the default NixOS dev shell
 ├── .githooks/
 │   └── pre-commit                  # Local staged-file lint, formatting & SOPS encryption check (auto-enabled by devShell)
@@ -105,6 +108,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
+    ├── antigravity.nix             # Google Antigravity CLI (`agy`) & declarative global skills (`~/.gemini/config/skills/`)
     ├── brave.nix                   # Declarative Brave extensions, Plasma browser integration & XDG MIME defaults
     ├── default.nix                 # User packages, nh, NixVim & Plasma options
     ├── git.nix                     # Git identity, global ignores, YubiKey SSH signing, aliases, rebase, zdiff3, delta, declarative gh & lazygit (Catppuccin Mocha)
@@ -113,7 +117,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
     ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror & v4l2loopback webcam, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
-    ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_phone`, `_syshealth`), aliases & tmux autostart
+    ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_phone`, `_syshealth`, `_usb`), aliases & tmux autostart
+    ├── skills/                     # Global Antigravity skills (`learn-anything`, `commit-message`) linked into `~/.gemini/config/skills/`
     ├── ssh.nix                     # SSH agent and GitHub/vault/steamdeck host config (YubiKey ed25519-sk + fallback)
     ├── steamdeck.nix               # Unified `deck` CLI (stream/status/sync-pair/harvest/mount/mode/vpn), Deskflow, Moonlight & Vicinae entry
     ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator, resurrect & continuum auto-save/restore)
@@ -171,7 +176,7 @@ nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 
 ```bash
 nix fmt
-nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, cli-scripts, templates, deploy-rs
+nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, skills, nixvim-smoke, cli-scripts, templates, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-test
@@ -438,6 +443,14 @@ myNixvim.enable = true;
      ```bash
      ssh -L 8385:127.0.0.1:8384 vault   # then open http://127.0.0.1:8385
      ```
+
+### Antigravity CLI (`agy`) & Declarative Skills
+
+Google Antigravity CLI (`agy`) is installed via `home-manager/antigravity.nix` alongside declarative skills following the `SKILL.md` frontmatter format:
+
+- **Global skills** (`~/.gemini/config/skills/`, active in any directory): stored under `home-manager/skills/<name>/SKILL.md` (`learn-anything`, `commit-message`) and linked per-file via `home.file` so `~/.gemini/config/skills/` remains writable for ad-hoc skills.
+- **Workspace skills** (active only inside `~/nixos`): stored under `.agents/skills/<name>/SKILL.md` (`declarative-nixos`).
+- **Adding a skill**: create `SKILL.md` with YAML frontmatter (`name` matching the directory name, plus `description`), wire global skills in `home-manager/antigravity.nix`, run `git add` so the flake sees the new file, and verify with `nix flake check` (`checks.x86_64-linux.skills`).
 
 ### Update Flake Inputs
 

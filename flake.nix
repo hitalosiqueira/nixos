@@ -392,6 +392,59 @@
               EOF
               touch $out
             '';
+
+        skills =
+          let
+            hmHomeFiles =
+              self.nixosConfigurations.hsiq.config.home-manager.users.${identity.username}.home.file;
+            hmHomeFileNames = builtins.toJSON (builtins.attrNames hmHomeFiles);
+          in
+          pkgs.runCommand "check-skills"
+            {
+              nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
+            }
+            ''
+              python3 - ${./.agents/skills} ${./home-manager/skills} ${pkgs.writeText "hm-home-files.json" hmHomeFileNames} <<'EOF'
+              import json, pathlib, re, sys, yaml
+
+              workspace_dir = pathlib.Path(sys.argv[1])
+              global_dir = pathlib.Path(sys.argv[2])
+              hm_files = set(json.loads(pathlib.Path(sys.argv[3]).read_text()))
+
+              name_re = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+              def validate_skill_dir(root: pathlib.Path, require_hm_file: bool) -> None:
+                  skill_files = sorted(root.glob("*/SKILL.md"))
+                  assert skill_files, f"No SKILL.md files found under {root}"
+                  for path in skill_files:
+                      text = path.read_text(encoding="utf-8")
+                      parts = text.split("---\n", 2)
+                      if len(parts) < 3 or parts[0] != "":
+                          raise SystemExit(f"{path}: missing YAML frontmatter delimited by '---'")
+                      frontmatter = yaml.safe_load(parts[1])
+                      body = parts[2].strip()
+                      if not isinstance(frontmatter, dict):
+                          raise SystemExit(f"{path}: YAML frontmatter must be a mapping")
+                      name = frontmatter.get("name")
+                      desc = frontmatter.get("description")
+                      if not isinstance(name, str) or not name_re.match(name):
+                          raise SystemExit(f"{path}: invalid skill name {name!r}")
+                      if name != path.parent.name:
+                          raise SystemExit(f"{path}: frontmatter name {name!r} != dir {path.parent.name!r}")
+                      if not isinstance(desc, str) or not desc.strip():
+                          raise SystemExit(f"{path}: missing or empty description")
+                      if not body:
+                          raise SystemExit(f"{path}: empty markdown body")
+                      if require_hm_file:
+                          expected = f".gemini/config/skills/{name}/SKILL.md"
+                          if expected not in hm_files:
+                              raise SystemExit(f"{path}: {expected} not wired in Home Manager home.file")
+
+              validate_skill_dir(workspace_dir, require_hm_file=False)
+              validate_skill_dir(global_dir, require_hm_file=True)
+              EOF
+              touch $out
+            '';
       }
       // inputs.deploy-rs.lib.${system}.deployChecks self.deploy;
 

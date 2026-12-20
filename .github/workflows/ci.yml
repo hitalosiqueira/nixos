@@ -29,7 +29,7 @@ jobs:
       - name: Magic Nix Cache
         uses: DeterminateSystems/magic-nix-cache-action@v15
 
-      - name: Run flake checks (formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, cli-scripts)
+      - name: Run flake checks (formatting, statix, deadnix, shellcheck, actionlint, sops, skills, nixvim-smoke, cli-scripts, deploy-rs)
         run: nix flake check
 
       - name: Evaluate NixOS hosts, packages, devShells, and apps
