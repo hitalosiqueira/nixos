@@ -300,6 +300,7 @@
                 p: (p.pname or p.name or "") == name
               ) (throw "Package ${name} not found") pkgsList;
             syshealthPkg = findPkg "syshealth" hsiqCfg.environment.systemPackages;
+            batteryModePkg = findPkg "battery-mode" hsiqCfg.environment.systemPackages;
             hmPackages = hsiqCfg.home-manager.users.${identity.username}.home.packages;
             deckPkg = findPkg "deck" hmPackages;
             phonePkg = findPkg "phone" hmPackages;
@@ -308,6 +309,7 @@
             {
               nativeBuildInputs = [
                 syshealthPkg
+                batteryModePkg
                 deckPkg
                 phonePkg
               ];
@@ -316,6 +318,7 @@
               syshealth --help | grep -q -- '--vault'
               syshealth --help | grep -q -- '--phone'
               syshealth --help | grep -q -- '--all'
+              battery-mode --help | grep -q 'conservation'
               deck --help | grep -q 'stream'
               phone --help | grep -q 'webcam'
               touch $out

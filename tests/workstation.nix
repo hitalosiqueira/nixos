@@ -19,12 +19,15 @@ pkgs.testers.runNixOSTest {
       services.displayManager.sddm.enable = lib.mkForce false;
       services.desktopManager.plasma6.enable = lib.mkForce false;
       services.printing.enable = lib.mkForce false;
-      services.pipewire.enable = lib.mkForce false;
       hardware.bluetooth.enable = lib.mkForce false;
       fonts.packages = lib.mkForce [ ];
 
       workstation = {
         yubikey.enable = true;
+        laptop = {
+          enable = true;
+          batteryConservation.enable = true;
+        };
         containers.enable = false;
         syncthing.enable = true;
         steamdeck.deskflow.enable = true;
@@ -133,5 +136,13 @@ pkgs.testers.runNixOSTest {
     syshealth_help = hsiq.succeed("syshealth --help")
     for flag in ["--vault", "--deck", "--phone", "--all"]:
         assert flag in syshealth_help, f"Missing {flag} in syshealth --help:\n{syshealth_help}"
+
+    # 10. PipeWire RNNoise virtual microphone & laptop battery conservation
+    rnnoise_conf = hsiq.succeed("cat /etc/pipewire/pipewire.conf.d/99-input-denoising.conf")
+    assert "librnnoise_ladspa.so" in rnnoise_conf, rnnoise_conf
+    assert "Noise Canceling Microphone" in rnnoise_conf, rnnoise_conf
+    assert "Long_Life" in udev_rules, udev_rules
+    bat_help = hsiq.succeed("battery-mode --help")
+    assert "conservation" in bat_help, bat_help
   '';
 }

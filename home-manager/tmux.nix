@@ -5,6 +5,7 @@
     enable = true;
     baseIndex = 1;
     escapeTime = 0;
+    focusEvents = true;
     keyMode = "vi";
     clock24 = true;
     mouse = true;
@@ -23,6 +24,19 @@
     ];
     extraConfig = ''
       set -as terminal-overrides ",xterm-kitty:RGB,xterm-256color:RGB"
+      set -g allow-passthrough on
+      set -ga update-environment TERM
+      set -ga update-environment TERM_PROGRAM
+
+      setw -g pane-base-index 1
+      set -g renumber-windows on
+
+      # Preserve current working directory when creating windows or splits
+      bind c new-window -c "#{pane_current_path}"
+      bind '"' split-window -v -c "#{pane_current_path}"
+      bind % split-window -h -c "#{pane_current_path}"
+      bind | split-window -h -c "#{pane_current_path}"
+      bind - split-window -v -c "#{pane_current_path}"
 
       bind -r j resize-pane -D 5
       bind -r k resize-pane -U 5

@@ -17,7 +17,10 @@
   networking.hostName = "hsiq";
 
   workstation = {
-    laptop.enable = true;
+    laptop = {
+      enable = true;
+      batteryConservation.enable = true;
+    };
     gpu = "amd";
     secureBoot.enable = true;
     syncthing.enable = true;

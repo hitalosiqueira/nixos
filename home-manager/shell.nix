@@ -26,6 +26,21 @@ in
       '(-h --help)'{-h,--help}'[Show help message]'
   '';
 
+  xdg.dataFile."zsh/site-functions/_battery-mode".text = ''
+    #compdef battery-mode
+
+    local -a commands
+    commands=(
+      'status:Show current battery charge and conservation mode'
+      'conservation:Enable Long_Life (~80% charge cap, requires sudo)'
+      'full:Enable Standard (100% charge, requires sudo)'
+    )
+
+    if (( CURRENT == 2 )); then
+      _describe 'battery-mode command' commands
+    fi
+  '';
+
   programs = {
     direnv = {
       enable = true;

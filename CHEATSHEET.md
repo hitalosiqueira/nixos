@@ -12,6 +12,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
 | `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
 | `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; `--all` checks `hsiq`, `vault`, Steam Deck, and Pixel) |
+| `battery-mode [status\|conservation\|full]` | Inspect or toggle laptop battery conservation mode (~80% `Long_Life` vs 100% `Standard`; `sudo` to change, Zsh tab-completed) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
 | `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
 | `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
@@ -49,13 +50,14 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 
 ## Tmux & NixVim (`Leader = Space`)
 
-- Opening `kitty` auto-attaches to tmux session `main` (vi copy mode, 50k scrollback).
+- Opening `kitty` auto-attaches to tmux session `main` (vi copy mode, 50k scrollback, `focus-events`, Kitty/Yazi image passthrough, cwd-preserving windows/splits, `renumber-windows`).
 - **LSPs enabled**: `gopls`, `nixd` (`nixfmt`), `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`.
 
 | Shortcut | Context | Action |
 | :--- | :--- | :--- |
 | `Ctrl + H / J / K / L` | Tmux + Neovim | Navigate seamlessly across Neovim splits & tmux panes |
 | `<prefix> h / j / k / l` | Tmux | Resize pane by 5 cells |
+| `<prefix> \|` / `<prefix> -` | Tmux | Split pane horizontally / vertically in current working directory |
 | `<leader>sf` / `<leader>sw` | NixVim | Telescope find files / live grep |
 | `<leader>sb` / `<leader>so` | NixVim | Telescope open buffers / recent files |
 | `<leader>a` | NixVim | Grep word under cursor |
@@ -81,6 +83,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Temporarily allow a blocked USB device | `usbguard allow-device <id>` |
 | Check UEFI Secure Boot status | `sudo sbctl status` / `sudo sbctl verify` |
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
+| Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
+| Noise-canceling microphone (PipeWire RNNoise) | Select **Noise Canceling Microphone** in KDE Plasma Audio Settings or browser/call apps (0% idle CPU) |
 | Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
 | Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`100.69.146.0`) |
 | Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |
