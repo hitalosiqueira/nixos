@@ -9,9 +9,9 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
 | `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
-| `phone <cmd>` (`phone-mirror`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
+| `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
 | `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
-| `syshealth` / `syshealth --full` / `--deck` | Read-only workstation health dashboard (`--full` adds `fwupdmgr` & Restic; `--deck` adds Steam Deck status) |
+| `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; `--all` checks `hsiq`, `vault`, Steam Deck, and Pixel) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
 | `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
 | `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
@@ -64,6 +64,10 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `K` / `<leader>k` | NixVim | LSP hover / signature help |
 | `<leader>ca` / `<leader>rn` | NixVim | LSP code action / symbol rename |
 | `[d` / `]d` | NixVim | Previous / next diagnostic |
+| `-` | NixVim | Open parent directory file explorer (`oil.nvim`) |
+| `<leader>xx` / `<leader>xd` | NixVim | Toggle workspace / buffer diagnostics (`trouble.nvim`) |
+| `<leader>gd` / `<leader>gh` | NixVim | Open Git diffview / file Git history (`diffview.nvim`) |
+| `<leader>f` | NixVim | Format buffer (`conform.nvim` with LSP fallback; also runs on save) |
 | `<leader>tt` / `<leader>tf` | NixVim | Run nearest test / current test file |
 | `<leader>ts` / `<leader>tr` | NixVim | Run test suite / repeat last test |
 | `<leader>y` / `<leader>Y` | NixVim | Yank to system clipboard |
@@ -78,7 +82,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check UEFI Secure Boot status | `sudo sbctl status` / `sudo sbctl verify` |
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Access self-hosted Vaultwarden | `https://vault.tail04b7a1.ts.net` (Tailscale only) |
-| Mirror / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone pair <ip:port> <code>`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus KDE Connect (`100.69.146.0`) |
+| Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`100.69.146.0`) |
+| Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |
 
 ## Steam Deck (SteamOS)
 
@@ -105,8 +110,10 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | :--- | :--- |
 | Trigger workstation backup now | `sudo systemctl start restic-backups-workstation.service` |
 | List workstation backup snapshots | `sudo restic-workstation snapshots` |
+| Run workstation restore-drill check | `sudo restic-workstation-verify` (1% check + canary restore to temp dir) |
 | Restore workstation backup to `/tmp` | `sudo restic-workstation restore latest --target /tmp/hsiq-restore` |
 | List `vault` backup snapshots | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` |
+| Run `vault` restore-drill & SQLite check | `ssh hsiq@vault 'sudo restic-vaultwarden-verify'` (5% check + SQLite `PRAGMA integrity_check`) |
 | Test installer & config in local QEMU VM | `nix run ~/nixos#test-vm` (clean up with `./scripts/test-vm.sh --clean`) |
 | Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#workstation-backup-test`) |
 | Run portable NixVim on any Linux/macOS | `nix run github:hitalosiqueira/nixos#nixvim` |

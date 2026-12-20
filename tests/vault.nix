@@ -12,6 +12,7 @@ pkgs.testers.runNixOSTest {
         ../modules/vaultwarden.nix
         ../modules/vault-backup.nix
         ../modules/vault-alerts.nix
+        ../modules/syncthing-vault.nix
       ];
 
       networking.hostName = "vault";
@@ -34,6 +35,8 @@ pkgs.testers.runNixOSTest {
         repository = "/var/lib/test-restic-repo";
         passwordFile = toString (pkgs.writeText "test-restic-password" "test-passphrase-for-vm");
       };
+
+      services.vaultSyncthing.enable = true;
 
       environment.systemPackages = [
         pkgs.caddy
@@ -102,6 +105,14 @@ pkgs.testers.runNixOSTest {
     ts_blob = "\n".join(ts_rules)
     assert "22" in ts_blob, f"Expected Tailscale SSH port 22 in nftables rules:\n{fw}"
     assert "443" in ts_blob, f"Expected Tailscale HTTPS port 443 in nftables rules:\n{fw}"
+    assert "22000" in ts_blob, f"Expected Tailscale Syncthing port 22000 in nftables rules:\n{fw}"
+
+    # 4b. Syncthing is active with localhost-only GUI
+    vault.wait_for_unit("syncthing.service")
+    vault.wait_for_open_port(8384)
+    st_listen = vault.succeed("ss -tlnH 'sport = :8384'")
+    assert "127.0.0.1:8384" in st_listen, st_listen
+    assert "0.0.0.0:8384" not in st_listen, st_listen
 
     # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2 + exit-node forwarding)
     assert vault.succeed("sysctl -n net.ipv4.tcp_syncookies").strip() == "1"
@@ -153,6 +164,8 @@ pkgs.testers.runNixOSTest {
     vault.succeed("systemctl start restic-backups-vaultwarden.service")
     snap_count = vault.succeed("restic-vaultwarden snapshots --json | jq length").strip()
     assert snap_count == "1", f"Expected 1 Restic snapshot, got: {snap_count}"
+    verify_out = vault.succeed("restic-vaultwarden-verify")
+    assert "SQLite integrity: ok" in verify_out, verify_out
 
     vault.succeed("""
       set -euo pipefail

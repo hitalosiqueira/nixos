@@ -22,7 +22,11 @@
     secureBoot.enable = true;
     syncthing.enable = true;
     steamdeck.deskflow.enable = true;
-    kdeconnect.enable = true;
+    kdeconnect = {
+      enable = true;
+      tailscaleOnly = true;
+    };
+    phoneWebcam.enable = true;
     usbguard = {
       enable = true;
       rules = ''
@@ -42,7 +46,10 @@
   services.workstationBackup = {
     enable = true;
     repository = "rclone:gdrive:hsiq-restic";
-    extraPaths = [ "/home/hsiq/Sync/steamdeck" ];
+    extraPaths = [
+      "/home/hsiq/Sync/steamdeck"
+      "/home/hsiq/Sync/pixel"
+    ];
     freshnessCheck.stampFiles = [
       {
         path = "/home/hsiq/Sync/steamdeck/.last-harvest";

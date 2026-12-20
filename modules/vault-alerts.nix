@@ -15,6 +15,7 @@ let
     "caddy"
     "tailscaled"
   ]
+  ++ lib.optional config.services.syncthing.enable "syncthing"
   ++ lib.optional cfg.smartd.enable "smartd";
 
   heartbeatScript = pkgs.writeShellApplication {
@@ -187,7 +188,10 @@ in
       enable = true;
       urlFile = effectiveUrlFile;
       smartd.enable = cfg.smartd.enable;
-      services = cfg.services ++ lib.optional cfg.heartbeat.enable "vault-heartbeat";
+      services =
+        cfg.services
+        ++ lib.optional config.services.syncthing.enable "syncthing"
+        ++ lib.optional cfg.heartbeat.enable "vault-heartbeat";
     };
 
     systemd.services = lib.optionalAttrs cfg.heartbeat.enable {

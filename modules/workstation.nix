@@ -13,28 +13,43 @@ let
     name = "syshealth";
     runtimeInputs = with pkgs; [
       coreutils
+      findutils
       gnugrep
+      openssh
       procps
       systemd
       util-linux
     ];
     text = ''
       FULL=0
+      VAULT=0
       DECK=0
+      PHONE=0
       for arg in "$@"; do
         case "$arg" in
           --full) FULL=1 ;;
+          --vault) VAULT=1 ;;
           --deck) DECK=1 ;;
+          --phone) PHONE=1 ;;
+          --all)
+            FULL=1
+            VAULT=1
+            DECK=1
+            PHONE=1
+            ;;
           -h|--help)
             cat <<'EOF'
-      Usage: syshealth [--full] [--deck]
+      Usage: syshealth [--full] [--vault] [--deck] [--phone] [--all]
 
-      Read-only workstation health summary (kernel, Secure Boot, swap/zram,
-      systemd units, backup timers, Tailscale, and disk usage).
+      Read-only fleet & workstation health summary (kernel, Secure Boot, swap/zram,
+      systemd units, backup timers, Syncthing freshness, Tailscale, and disk usage).
 
       Options:
         --full    Also check fwupdmgr updates and recent Restic snapshots (uses sudo)
+        --vault   Also query vault server health over SSH
         --deck    Also query Steam Deck health over SSH via 'deck status'
+        --phone   Also query Pixel phone health via 'phone status'
+        --all     Enable --full, --vault, --deck, and --phone
       EOF
             exit 0
             ;;
@@ -96,6 +111,22 @@ let
         fi
       done
 
+      section "Syncthing & Harvest Freshness"
+      NOW_EPOCH="$(date +%s)"
+      DECK_STAMP="/home/${identity.username}/Sync/steamdeck/.last-harvest"
+      if [ -f "$DECK_STAMP" ]; then
+        STAMP_EPOCH="$(stat -c %Y "$DECK_STAMP" 2>/dev/null || echo 0)"
+        AGE_H=$(( (NOW_EPOCH - STAMP_EPOCH) / 3600 ))
+        printf 'Steam Deck harvest: %dh ago (%s)\n' "$AGE_H" "$(date -d "@$STAMP_EPOCH" '+%Y-%m-%d %H:%M')"
+      else
+        echo "Steam Deck harvest: stamp not found ($DECK_STAMP)"
+      fi
+      PIXEL_DIR="/home/${identity.username}/Sync/pixel"
+      if [ -d "$PIXEL_DIR" ]; then
+        PIXEL_COUNT="$(find "$PIXEL_DIR" -mindepth 1 -maxdepth 2 2>/dev/null | wc -l)"
+        printf 'Pixel sync dir:     %s (%s entries)\n' "$PIXEL_DIR" "$PIXEL_COUNT"
+      fi
+
       section "Disk Usage"
       df -h / /boot 2>/dev/null || df -h /
 
@@ -121,6 +152,25 @@ let
           echo "restic-workstation not configured on this host"
         fi
       fi
+      if [ "$VAULT" -eq 1 ]; then
+        section "Vault Server (SSH)"
+        ssh -o ConnectTimeout=5 -o BatchMode=yes vault '
+          echo "Uptime:  $(uptime -p)"
+          BK="$(readlink -f /run/booted-system/kernel 2>/dev/null || true)"
+          CK="$(readlink -f /run/current-system/kernel 2>/dev/null || true)"
+          if [ -n "$BK" ] && [ -n "$CK" ] && [ "$BK" != "$CK" ]; then
+            echo "Kernel:  WARNING - reboot required"
+          else
+            echo "Kernel:  OK ($(uname -r))"
+          fi
+          echo "Disk /:  $(df -h / --output=used,size,pcent | tail -n 1 | tr -s " ")"
+          for svc in vaultwarden caddy tailscaled syncthing smartd; do
+            if systemctl cat "$svc.service" >/dev/null 2>&1; then
+              printf "%-16s %s\n" "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
+            fi
+          done
+        ' || echo "Unable to reach vault over SSH"
+      fi
       if [ "$DECK" -eq 1 ]; then
         section "Steam Deck"
         if command -v deck >/dev/null 2>&1; then
@@ -129,6 +179,28 @@ let
           echo "deck CLI not found on PATH"
         fi
       fi
+      if [ "$PHONE" -eq 1 ]; then
+        section "Pixel Phone"
+        if command -v phone >/dev/null 2>&1; then
+          phone status || true
+        else
+          echo "phone CLI not found on PATH"
+        fi
+      fi
+    '';
+  };
+
+  sddmSyncKwinOutputs = pkgs.writeShellApplication {
+    name = "sddm-sync-kwin-outputs";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      SRC="/home/${identity.username}/.config/kwinoutputconfig.json"
+      DST="/var/lib/sddm/.config/kwinoutputconfig.json"
+      if [ ! -f "$SRC" ] || [ -L "$SRC" ]; then
+        echo "Refusing to sync missing or symlinked $SRC" >&2
+        exit 1
+      fi
+      install -D -m 644 -o sddm -g sddm "$SRC" "$DST"
     '';
   };
 in
@@ -228,10 +300,24 @@ in
       description = "Allow Deskflow KVM & clipboard sharing (TCP 24800) over Tailscale only.";
     };
 
-    kdeconnect.enable = lib.mkOption {
+    kdeconnect = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Enable KDE Connect for phone notifications, clipboard, and file sharing (TCP/UDP 1714-1764).";
+      };
+
+      tailscaleOnly = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Restrict KDE Connect firewall ports (1714-1764) to the Tailscale interface instead of opening them on all interfaces.";
+      };
+    };
+
+    phoneWebcam.enable = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Enable KDE Connect for phone notifications, clipboard, and file sharing (opens TCP/UDP 1714-1764).";
+      description = "Enable v4l2loopback (/dev/video10, 'Pixel Webcam') for using an Android phone as a Linux webcam via scrcpy.";
     };
   };
 
@@ -494,7 +580,26 @@ in
           unitConfig.ConditionPathExists = "/home/${identity.username}/.config/kwinoutputconfig.json";
           serviceConfig = {
             Type = "oneshot";
-            ExecStart = "${pkgs.coreutils}/bin/install -D -m 644 -o sddm -g sddm /home/${identity.username}/.config/kwinoutputconfig.json /var/lib/sddm/.config/kwinoutputconfig.json";
+            ExecStart = lib.getExe sddmSyncKwinOutputs;
+            NoNewPrivileges = true;
+            PrivateTmp = true;
+            PrivateDevices = true;
+            PrivateNetwork = true;
+            ProtectSystem = "strict";
+            ProtectHome = "read-only";
+            ReadWritePaths = [ "/var/lib/sddm/.config" ];
+            ProtectKernelTunables = true;
+            ProtectKernelModules = true;
+            ProtectControlGroups = true;
+            ProtectClock = true;
+            ProtectHostname = true;
+            ProtectKernelLogs = true;
+            RestrictNamespaces = true;
+            RestrictRealtime = true;
+            RestrictSUIDSGID = true;
+            LockPersonality = true;
+            MemoryDenyWriteExecute = true;
+            SystemCallArchitectures = "native";
           };
         };
       }
@@ -622,6 +727,7 @@ in
       systemd.tmpfiles.rules = [
         "d ${cfg.syncthing.dataDir} 0750 ${identity.username} users -"
         "d ${cfg.syncthing.dataDir}/steamdeck 0750 ${identity.username} users -"
+        "d ${cfg.syncthing.dataDir}/pixel 0750 ${identity.username} users -"
       ];
 
       networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {
@@ -636,8 +742,37 @@ in
       ];
     })
 
-    (lib.mkIf cfg.kdeconnect.enable {
+    (lib.mkIf (cfg.kdeconnect.enable && !cfg.kdeconnect.tailscaleOnly) {
       programs.kdeconnect.enable = true;
+    })
+
+    (lib.mkIf (cfg.kdeconnect.enable && cfg.kdeconnect.tailscaleOnly) {
+      environment.systemPackages = [ pkgs.kdePackages.kdeconnect-kde ];
+      networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {
+        allowedTCPPortRanges = [
+          {
+            from = 1714;
+            to = 1764;
+          }
+        ];
+        allowedUDPPortRanges = [
+          {
+            from = 1714;
+            to = 1764;
+          }
+        ];
+      };
+    })
+
+    (lib.mkIf cfg.phoneWebcam.enable {
+      boot = {
+        extraModulePackages = [ config.boot.kernelPackages.v4l2loopback ];
+        kernelModules = [ "v4l2loopback" ];
+        extraModprobeConfig = ''
+          options v4l2loopback devices=1 video_nr=10 card_label="Pixel Webcam" exclusive_caps=1
+        '';
+      };
+      users.users.${identity.username}.extraGroups = [ "video" ];
     })
   ];
 }

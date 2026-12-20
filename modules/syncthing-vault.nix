@@ -1,0 +1,51 @@
+{
+  config,
+  lib,
+  ...
+}:
+let
+  cfg = config.services.vaultSyncthing;
+in
+{
+  options.services.vaultSyncthing = {
+    enable = lib.mkEnableOption "always-on Tailscale-only Syncthing peer on vault";
+
+    dataDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/lib/syncthing";
+      description = "Directory where Syncthing stores synced folders on vault.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    services.syncthing = {
+      enable = true;
+      inherit (cfg) dataDir;
+      configDir = "${cfg.dataDir}/.config/syncthing";
+      guiAddress = "127.0.0.1:8384";
+      openDefaultPorts = false;
+    };
+
+    systemd.services.syncthing.serviceConfig = {
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      PrivateDevices = true;
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectControlGroups = true;
+      ProtectClock = true;
+      ProtectHostname = true;
+      ProtectKernelLogs = true;
+      RestrictNamespaces = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      LockPersonality = true;
+      SystemCallArchitectures = "native";
+    };
+
+    networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {
+      allowedTCPPorts = [ 22000 ];
+      allowedUDPPorts = [ 22000 ];
+    };
+  };
+}

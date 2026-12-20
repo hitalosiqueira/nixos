@@ -29,7 +29,7 @@ jobs:
       - name: Magic Nix Cache
         uses: DeterminateSystems/magic-nix-cache-action@v15
 
-      - name: Run flake checks (formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke)
+      - name: Run flake checks (formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, cli-scripts)
         run: nix flake check
 
       - name: Evaluate NixOS hosts, packages, devShells, and apps
@@ -51,8 +51,15 @@ jobs:
             echo ""
           done
 
-  vault-test:
+  vm-tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - vault-test
+          - workstation-test
+          - workstation-backup-test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -69,8 +76,5 @@ jobs:
       - name: Magic Nix Cache
         uses: DeterminateSystems/magic-nix-cache-action@v15
 
-      - name: Run NixOS VM integration tests (vault, workstation & workstation-backup)
-        run: |
-          nix build --no-link .#vault-test
-          nix build --no-link .#workstation-test
-          nix build --no-link .#workstation-backup-test
+      - name: Run NixOS VM integration test (${{ matrix.test }})
+        run: nix build --no-link ".#${{ matrix.test }}"

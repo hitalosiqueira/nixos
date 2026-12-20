@@ -291,6 +291,36 @@
               touch $out
             '';
 
+        cli-scripts =
+          let
+            hsiqCfg = self.nixosConfigurations.hsiq.config;
+            findPkg =
+              name: pkgsList:
+              nixpkgs.lib.findFirst (
+                p: (p.pname or p.name or "") == name
+              ) (throw "Package ${name} not found") pkgsList;
+            syshealthPkg = findPkg "syshealth" hsiqCfg.environment.systemPackages;
+            hmPackages = hsiqCfg.home-manager.users.${identity.username}.home.packages;
+            deckPkg = findPkg "deck" hmPackages;
+            phonePkg = findPkg "phone" hmPackages;
+          in
+          pkgs.runCommand "check-cli-scripts"
+            {
+              nativeBuildInputs = [
+                syshealthPkg
+                deckPkg
+                phonePkg
+              ];
+            }
+            ''
+              syshealth --help | grep -q -- '--vault'
+              syshealth --help | grep -q -- '--phone'
+              syshealth --help | grep -q -- '--all'
+              deck --help | grep -q 'stream'
+              phone --help | grep -q 'webcam'
+              touch $out
+            '';
+
         sops =
           pkgs.runCommand "check-sops"
             {

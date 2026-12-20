@@ -32,9 +32,14 @@ in
     librepods
     yubioath-flutter
     nixfmt
+    shfmt
     ripgrep
     fd
     jq
+    lazygit
+    gh
+    duf
+    dust
     deploy-rs
     google-antigravity-cli # comando: agy
   ];

@@ -29,6 +29,36 @@
       options.desc = "Next diagnostic";
     }
     {
+      action = ":Oil<cr>";
+      key = "-";
+      options.desc = "Open parent directory (Oil)";
+    }
+    {
+      action = ":Trouble diagnostics toggle<cr>";
+      key = "<leader>xx";
+      options.desc = "Workspace diagnostics (Trouble)";
+    }
+    {
+      action = ":Trouble diagnostics toggle filter.buf=0<cr>";
+      key = "<leader>xd";
+      options.desc = "Buffer diagnostics (Trouble)";
+    }
+    {
+      action = ":DiffviewOpen<cr>";
+      key = "<leader>gd";
+      options.desc = "Open Git diffview";
+    }
+    {
+      action = ":DiffviewFileHistory %<cr>";
+      key = "<leader>gh";
+      options.desc = "File Git history (Diffview)";
+    }
+    {
+      action.__raw = "function() require('conform').format({ async = true, lsp_format = 'fallback' }) end";
+      key = "<leader>f";
+      options.desc = "Format buffer";
+    }
+    {
       action = ":w<cr>:TestSuite";
       key = "<leader>ts";
       options.desc = "Test suite";

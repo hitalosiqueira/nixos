@@ -7,7 +7,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ## Hosts
 
 - **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
-- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite backups (before off-site Restic), Tailscale exit-node routing, and Tailscale-only key-only SSH.
+- **`vault`** — Headless server running Vaultwarden behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite backups (before off-site Restic), an always-on Tailscale-only Syncthing peer, Tailscale exit-node routing, and Tailscale-only key-only SSH.
 
 ## Features
 
@@ -21,25 +21,27 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 - **Self-Hosted Tailscale Vaultwarden (`vault`)**:
   - Vaultwarden (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served over HTTPS at `https://vault.tail04b7a1.ts.net` via Caddy with security headers.
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
-  - Firewall allows HTTPS (443) and key-only SSH (22) on `tailscale0` only.
-  - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) managed via `sops-nix` (`modules/vault-backup.nix`).
-  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
+  - Firewall allows HTTPS (443), key-only SSH (22), and Syncthing (22000) on `tailscale0` only.
+  - Always-on Tailscale-only Syncthing peer (`modules/syncthing-vault.nix`, localhost-only GUI `127.0.0.1:8384`, systemd-hardened) so `hsiq`, Steam Deck, and Pixel can sync asynchronously.
+  - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) with automated integrity checks (`--read-data-subset=10%`) and `restic-vaultwarden-verify` restore-drill helper (with SQLite `PRAGMA integrity_check`) managed via `sops-nix` (`modules/vault-backup.nix`).
+  - Push failure alerts via `ntfy.sh` when `vaultwarden`, `caddy`, `syncthing`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly `ntfy.sh` health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
 - **Workstation Backups & Health (`hsiq`)**:
-  - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
+  - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`, `~/Sync/pixel`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, `restic-workstation-verify` canary restore drill, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
+  - Unified `syshealth` fleet dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--all`) checking local kernel/Secure Boot/swap/services/Syncthing harvest freshness alongside `vault`, Steam Deck, and Pixel status.
   - `earlyoom` enabled alongside `zramSwap` (with unencrypted disk swap disabled on `hsiq`) to keep the desktop responsive under heavy memory pressure without spilling RAM to unencrypted disk.
 - **Steam Deck (SteamOS) Integration (`hsiq` & `vault`)**:
   - Update-proof SteamOS provisioning via `nix run ~/nixos#steamdeck-setup` (never disables `steamos-readonly`): installs `lib/identity.nix` SSH keys, static Tailscale in `/var/opt/tailscale` (with MagicDNS + `PATH`), lingered Syncthing user service in `~/.local/bin/syncthing` (runs in Game Mode too), declarative Flatpaks (`Sunshine`, `Bitwarden`, `Deskflow`, `ProtonUp-Qt`, `Flatseal`), on-demand Sunshine with Desktop Mode display prep hooks, daily Ludusavi + EmuDeck saves/BIOS + Steam screenshot harvesting (`deck-harvest.timer` → `~/Sync/steamdeck`, with `.last-harvest` freshness monitored by `hsiq`), and portable `$HOME` CLI/tmux dotfiles (`rg`, `fd`, `fzf`, `zoxide`, `btop`, Catppuccin Mocha `~/.tmux.conf`).
   - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
   - Tailscale-only `Deskflow` KVM & clipboard sharing (`tailscale0:24800`), declarative `steamdeck` SSH host config, and off-site encrypted Restic backups of `~/Sync/steamdeck` via `hsiq` with zero credentials on the Deck.
 - **Android / Pixel 9 Pro XL Integration (`hsiq`)**:
-  - KDE Connect (`workstation.kdeconnect.enable`) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops (works on LAN and over Tailscale via `Add devices by IP`).
-  - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring (with Avahi mDNS `_adb-tls-connect._tcp` auto-discovery for Android's randomized wireless debugging port), ADB pairing/connect, `push`/`pull`, screenshots, and status.
+  - KDE Connect (`workstation.kdeconnect.enable`, scoped to `tailscale0` on `hsiq` via `tailscaleOnly = true`) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops over Tailscale (`Add devices by IP`).
+  - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring (with Avahi mDNS `_adb-tls-connect._tcp` auto-discovery and `--tailscale` fallback), `phone webcam` (`v4l2loopback` at `/dev/video10`, `"Pixel Webcam"` via `workstation.phoneWebcam.enable`), ADB pairing/connect, `push`/`pull`, screenshots, and status, plus `~/Sync/pixel` covered by Syncthing and Restic backups.
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
-  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_deck`, `_displays`, `_phone`), and automatic attachment to the `main` tmux session.
-  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, and `btop`.
+  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_deck`, `_displays`, `_phone`, `_syshealth`), and automatic attachment to the `main` tmux session.
+  - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, `lazygit`, `gh`, `atuin` (local-only `Ctrl-R` shell history), `yazi` (`y` TUI file manager), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `duf`, `dust`, `shfmt`, and `btop`.
   - **Unified Catppuccin Mocha** across `kitty`, `tmux` (vi copy mode + `vim-tmux-navigator`), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, and `delta`.
 - **Editor (NixVim)**:
-  - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, format-on-save, `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
+  - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics panel), `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
 - **Applications & Tooling**: Brave (with managed policies disabling Rewards/Wallet/VPN/Leo AI/News/telemetry/built-in password & autofill/DoH bypass and restricting WebRTC IP leaks, declarative Bitwarden & KDE Plasma Integration extensions, and XDG MIME defaults), Kate, Spotify, LibrePods, Yubico Authenticator, Google Antigravity CLI (`agy`), `scrcpy`, and `android-tools`.
 
@@ -53,7 +55,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── .github/
 │   ├── dependabot.yml              # Weekly automated GitHub Actions version updates
 │   └── workflows/
-│       ├── ci.yml                  # GitHub Actions CI (gitleaks + flake checks + host/package/devShell/app eval + VM tests)
+│       ├── ci.yml                  # GitHub Actions CI (gitleaks + flake checks + host/package/devShell/app eval + parallel VM test matrix)
 │       └── flake-update.yml        # Weekly scheduled flake.lock update PR workflow (with VM tests)
 ├── .sops.yaml                      # sops-nix age key recipients for encrypted host secrets
 ├── flake.nix                       # Flake inputs, NixOS hosts, deploy-rs, apps (bootstrap-remote, test-vm, steamdeck-setup), checks & dev shells (go, python, node, rust)
@@ -63,11 +65,12 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, nftables, sysctl hardening, DNS-over-TLS, nvd diff, Avahi, Tailscale
 │   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy.sh alert module (`vault`, `hsiq`)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
+│   ├── syncthing-vault.nix         # Always-on Tailscale-only Syncthing peer for `vault` (localhost GUI, systemd-hardened)
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy.sh + sops-nix
-│   ├── vault-backup.nix            # Sandboxed sops-nix + Restic/Rclone off-site backups & integrity checks to Google Drive
+│   ├── vault-backup.nix            # Sandboxed sops-nix + Restic/Rclone off-site backups, integrity checks & `restic-vaultwarden-verify`
 │   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
-│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland + KWin output sync) + DDC/CI I2C + docked lid policy + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 + syshealth (`--deck`) + opt-in Syncthing & Deskflow (Tailscale-only)
-│   └── workstation-backup.nix      # Opt-in sandboxed sops-nix + Restic/Rclone workstation backups, smartd & freshness alerts
+│   ├── workstation.nix             # Reusable KDE Plasma 6 (SDDM Wayland + sandboxed KWin output sync) + DDC/CI I2C + docked lid policy + fonts + Brave policies + Home Manager + YubiKey + boltd/USBGuard + fwupd + earlyoom + rootless Podman + lanzaboote/TPM2 + fleet `syshealth` (`--vault`/`--deck`/`--phone`/`--all`) + opt-in Syncthing, Deskflow, Tailscale-scoped KDE Connect & `v4l2loopback` Pixel webcam
+│   └── workstation-backup.nix      # Opt-in sandboxed sops-nix + Restic/Rclone workstation backups, `restic-workstation-verify`, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/
 │   │   └── scaffold.sh             # Shared workstation host & disko.nix scaffolding helpers
@@ -95,7 +98,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── git.nix                     # Git identity, YubiKey SSH signing, aliases, rebase & zdiff3 defaults
     ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
-    ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
+    ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror & v4l2loopback webcam, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
     ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, aliases & tmux autostart
     ├── ssh.nix                     # SSH agent and GitHub/vault/steamdeck host config (YubiKey ed25519-sk + fallback)
@@ -104,8 +107,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── vicinae.nix                 # Vicinae Qt6/Wayland launcher daemon (Catppuccin Mocha, layer-shell)
     └── nixvim/                     # Modular NixVim setup (exported as homeModules.nixvim & packages.<system>.nixvim)
         ├── default.nix             # Opt-in Home Manager module (myNixvim.enable)
-        ├── config.nix              # Shared NixVim config (options, theme, plugins, extraPackages)
-        ├── autocmds.nix            # LSP format on save
+        ├── config.nix              # Shared NixVim config (options, theme, conform/oil/trouble/diffview plugins, extraPackages)
+        ├── autocmds.nix            # Secret-file buffer hardening (disables undo/swap/shada for sops/age/gpg)
         ├── completions.nix         # nvim-cmp & LuaSnip mappings
         ├── keymaps.nix             # Leader, LSP, Telescope, tmux & test keymaps
         ├── lsp.nix                 # Language servers
@@ -138,7 +141,7 @@ nixos-rebuild switch --sudo --flake ~/nixos#vault --target-host hsiq@vault
 
 ```bash
 nix fmt
-nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, deploy-rs
+nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, nixvim-smoke, cli-scripts, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-test
@@ -161,13 +164,14 @@ Workstations install `sbctl` and support opt-in Secure Boot signing via `worksta
 
 ### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
 
-`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced Steam Deck data (`~/Sync/steamdeck` via `extraPaths`) to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
+`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced device data (`~/Sync/steamdeck` and `~/Sync/pixel` via `extraPaths`) to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
 
-To trigger, inspect, or restore workstation backups manually:
+To trigger, inspect, verify, or restore workstation backups manually:
 
 ```bash
 sudo systemctl start restic-backups-workstation.service
 sudo restic-workstation snapshots
+sudo restic-workstation-verify
 sudo restic-workstation restore latest --target /tmp/hsiq-restore
 ```
 
@@ -180,6 +184,7 @@ To trigger or inspect backups manually on `vault`:
 ```bash
 ssh hsiq@vault 'sudo systemctl start backup-vaultwarden.service restic-backups-vaultwarden.service'
 ssh hsiq@vault 'sudo restic-vaultwarden snapshots'
+ssh hsiq@vault 'sudo restic-vaultwarden-verify'
 ```
 
 #### Restore `vault` from Off-Site Restic Backup (Disaster Recovery)
@@ -382,19 +387,26 @@ myNixvim.enable = true;
 
 ### Android / Pixel 9 Pro XL Integration
 
-1. **KDE Connect (notifications, clipboard, battery, file drops)**:
-   - Install **KDE Connect** on your phone and pair from the Plasma system tray on home Wi-Fi.
-   - For pairing/reconnecting over **Tailscale** (since Tailscale does not forward UDP broadcast discovery), open **⋮ → Add devices by IP** in the Android KDE Connect app and add `hsiq`'s Tailscale IP (`100.69.146.0`), then pull down to refresh.
-2. **Wireless ADB & `phone mirror` (`scrcpy`)**:
+1. **KDE Connect (Tailscale-only notifications, clipboard, battery, file drops)**:
+   - On `hsiq`, `workstation.kdeconnect.tailscaleOnly = true` restricts ports `1714–1764` to `tailscale0` so they are never exposed on untrusted Wi-Fi.
+   - Install **KDE Connect** on your phone, open **⋮ → Add devices by IP**, add `hsiq`'s Tailscale IP (`100.69.146.0`), pull down to refresh, and accept the pairing prompt in Plasma.
+2. **Wireless ADB, `phone mirror` & `phone webcam` (`scrcpy` + `v4l2loopback`)**:
    - Enable **Settings → System → Developer options → Wireless debugging**, tap **Pair device with pairing code**, and run once on `hsiq`:
      ```bash
      phone pair <host:port> <6-digit-code>
      ```
-   - Connect and mirror anytime with zero manual port lookup (`phone connect` and `phone mirror` auto-discover Android's randomized wireless debugging port on LAN via Avahi mDNS `_adb-tls-connect._tcp`, falling back to `~/.config/phone/adb-target`):
+   - Connect, mirror, or stream the Pixel camera as a Linux webcam (`/dev/video10`, `"Pixel Webcam"` via `workstation.phoneWebcam.enable`):
      ```bash
      phone connect                # auto-discovers LAN mDNS (or --tailscale [port] away from home)
      phone status
      phone mirror                 # or Vicinae (Meta+D -> "Mirror Pixel 9 Pro XL"); supports --tailscale
+     phone webcam                 # streams Pixel camera to /dev/video10 (--facing=back|front, --size, --fps)
+     ```
+3. **Syncthing Media/File Sync (`~/Sync/pixel` + `vault` always-on peer)**:
+   - `~/Sync/pixel` on `hsiq` is pre-created and included in `workstationBackup.extraPaths`.
+   - `vault` runs an always-on Tailscale-only Syncthing peer so `hsiq`, Steam Deck, and Pixel can sync even when `hsiq` is asleep. Pair `vault`'s Syncthing GUI over an SSH tunnel:
+     ```bash
+     ssh -L 8385:127.0.0.1:8384 vault   # then open http://127.0.0.1:8385
      ```
 
 ### Update Flake Inputs
@@ -456,6 +468,10 @@ nix develop ~/nixos#rust    # or Zsh alias: nrust (rustc, cargo, clippy, rustfmt
 | `K` / `<leader>k` | LSP hover / signature help |
 | `<leader>ca` / `<leader>rn` | LSP code action / rename |
 | `[d` / `]d` | Previous / next diagnostic |
+| `-` | Open parent directory file explorer (`oil.nvim`) |
+| `<leader>xx` / `<leader>xd` | Toggle workspace / buffer diagnostics (`trouble.nvim`) |
+| `<leader>gd` / `<leader>gh` | Open Git diffview / file Git history (`diffview.nvim`) |
+| `<leader>f` | Format buffer (`conform.nvim` with LSP fallback; also runs on save) |
 | `<leader>tt` / `<leader>tf` / `<leader>ts` / `<leader>tr` | Run nearest / file / suite / last test |
 | `Ctrl + H/J/K/L` | Navigate splits & tmux panes |
 | `<leader>y` / `<leader>Y` | Yank to system clipboard |

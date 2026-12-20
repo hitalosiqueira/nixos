@@ -14,6 +14,18 @@ in
   xdg.configFile."btop/themes/catppuccin_mocha.theme".source =
     "${catppuccinMocha}/btop/catppuccin_mocha.theme";
 
+  xdg.dataFile."zsh/site-functions/_syshealth".text = ''
+    #compdef syshealth
+
+    _arguments \
+      '--full[Also check fwupdmgr updates and recent Restic snapshots]' \
+      '--vault[Also query vault server health over SSH]' \
+      '--deck[Also query Steam Deck health over SSH]' \
+      '--phone[Also query Pixel phone health via phone status]' \
+      '--all[Enable --full, --vault, --deck, and --phone]' \
+      '(-h --help)'{-h,--help}'[Show help message]'
+  '';
+
   programs = {
     direnv = {
       enable = true;
@@ -377,6 +389,7 @@ in
         deck-mount = "deck mount";
         deck-umount = "deck umount";
         phone-mirror = "phone mirror";
+        phone-webcam = "phone webcam";
         phone-status = "phone status";
         ngo = "nix develop ~/nixos#go";
         npy = "nix develop ~/nixos#python";

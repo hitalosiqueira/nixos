@@ -85,6 +85,51 @@ let
       fi
     '';
   };
+
+  verifyScript = pkgs.writeShellApplication {
+    name = "restic-workstation-verify";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+    ];
+    text = ''
+      RESTIC_BIN="/run/current-system/sw/bin/restic-workstation"
+      if [ ! -x "$RESTIC_BIN" ]; then
+        echo "ERROR: $RESTIC_BIN not found." >&2
+        exit 1
+      fi
+
+      TMP_DIR="$(mktemp -d)"
+      trap 'rm -rf "$TMP_DIR"' EXIT
+
+      echo "==> Checking latest workstation snapshot..."
+      SNAP_ID="$("$RESTIC_BIN" --no-lock snapshots --latest 1 --json | jq -r '.[0].short_id // empty')"
+      if [ -z "$SNAP_ID" ]; then
+        echo "ERROR: No snapshots found in workstation Restic repository." >&2
+        exit 1
+      fi
+      echo "Latest snapshot: $SNAP_ID"
+
+      echo "==> Running repository integrity check (1% data subset)..."
+      "$RESTIC_BIN" check --read-data-subset=1%
+
+      echo "==> Selecting canary file from snapshot $SNAP_ID..."
+      CANARY="$("$RESTIC_BIN" --no-lock ls --json "$SNAP_ID" | jq -r 'select(.type == "file") | .path' | head -n 1)"
+      if [ -z "$CANARY" ]; then
+        echo "ERROR: Latest snapshot $SNAP_ID contains no files." >&2
+        exit 1
+      fi
+      echo "Restoring canary: $CANARY"
+      "$RESTIC_BIN" --no-lock restore "$SNAP_ID" --target "$TMP_DIR" --include "$CANARY"
+
+      RESTORED="$TMP_DIR$CANARY"
+      if [ ! -f "$RESTORED" ]; then
+        echo "ERROR: Canary file failed to restore to $RESTORED." >&2
+        exit 1
+      fi
+      echo "OK: Workstation snapshot $SNAP_ID verified ($(stat -c %s "$RESTORED") bytes restored, cleaned up on exit)."
+    '';
+  };
 in
 {
   imports = [
@@ -317,6 +362,8 @@ in
     };
 
     systemd.tmpfiles.rules = lib.optional isLocalRepo "d ${cfg.repository} 0700 root root -";
+
+    environment.systemPackages = [ verifyScript ];
 
     systemd.services = {
       restic-backups-workstation = {

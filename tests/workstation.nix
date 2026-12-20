@@ -28,7 +28,10 @@ pkgs.testers.runNixOSTest {
         containers.enable = false;
         syncthing.enable = true;
         steamdeck.deskflow.enable = true;
-        kdeconnect.enable = true;
+        kdeconnect = {
+          enable = true;
+          tailscaleOnly = true;
+        };
         usbguard = {
           enable = true;
           rules = ''
@@ -116,15 +119,19 @@ pkgs.testers.runNixOSTest {
     assert "127.0.0.1:8384" in ss_out, ss_out
     assert "0.0.0.0:8384" not in ss_out, ss_out
     hsiq.succeed("test -d /home/hsiq/Sync/steamdeck")
+    hsiq.succeed("test -d /home/hsiq/Sync/pixel")
 
     nft_rules = hsiq.succeed("nft list table inet nixos-fw")
-    assert "22000" in nft_rules, f"Expected Syncthing port 22000 in nftables rules:\n{nft_rules}"
-    assert "24800" in nft_rules, f"Expected Deskflow port 24800 in nftables rules:\n{nft_rules}"
-    assert "1714-1764" in nft_rules, f"Expected KDE Connect ports 1714-1764 in nftables rules:\n{nft_rules}"
-    assert 'iifname "tailscale0"' in nft_rules, nft_rules
+    ts_rules = "\n".join(line for line in nft_rules.splitlines() if 'iifname "tailscale0"' in line)
+    assert "22000" in ts_rules, f"Expected Syncthing port 22000 on tailscale0:\n{nft_rules}"
+    assert "24800" in ts_rules, f"Expected Deskflow port 24800 on tailscale0:\n{nft_rules}"
+    assert "1714-1764" in ts_rules, f"Expected KDE Connect ports 1714-1764 on tailscale0:\n{nft_rules}"
+    non_ts_rules = "\n".join(line for line in nft_rules.splitlines() if 'iifname "tailscale0"' not in line)
+    assert "1714-1764" not in non_ts_rules, f"KDE Connect should be restricted to tailscale0:\n{nft_rules}"
 
-    # 9. syshealth supports --deck flag
+    # 9. syshealth supports fleet flags (--vault, --deck, --phone, --all)
     syshealth_help = hsiq.succeed("syshealth --help")
-    assert "--deck" in syshealth_help, syshealth_help
+    for flag in ["--vault", "--deck", "--phone", "--all"]:
+        assert flag in syshealth_help, f"Missing {flag} in syshealth --help:\n{syshealth_help}"
   '';
 }

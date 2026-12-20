@@ -27,6 +27,8 @@ let
       Commands:
         mirror [--usb|--wifi|--tailscale] [--screen-off] [--no-audio] [scrcpy args...]
                             Mirror phone screen via scrcpy (auto USB, LAN mDNS, saved, or Tailscale)
+        webcam [--usb|--wifi|--tailscale] [--facing=back|front] [--size=1920x1080] [--fps=30] [--audio] [scrcpy args...]
+                            Stream Pixel camera to v4l2loopback (/dev/video10, 'Pixel Webcam')
         pair <host:port> [code]
                             Pair Android 11+ Wireless Debugging (Settings -> Developer Options)
         connect [--tailscale] [host:port | port]
@@ -191,6 +193,92 @@ let
         fi
       }
 
+      cmd_webcam() {
+        local mode="auto"
+        local facing="back"
+        local size="1920x1080"
+        local fps="30"
+        local v4l2_dev="''${PHONE_WEBCAM_DEV:-/dev/video10}"
+        local with_audio=0
+        local extra_args=()
+
+        while [[ $# -gt 0 ]]; do
+          case "$1" in
+            --usb) mode="usb"; shift ;;
+            --wifi) mode="wifi"; shift ;;
+            --tailscale) mode="tailscale"; shift ;;
+            --facing=*) facing="''${1#*=}"; shift ;;
+            --facing) facing="''${2:?--facing requires back or front}"; shift 2 ;;
+            --size=*) size="''${1#*=}"; shift ;;
+            --size) size="''${2:?--size requires WxH}"; shift 2 ;;
+            --fps=*) fps="''${1#*=}"; shift ;;
+            --fps) fps="''${2:?--fps requires a number}"; shift 2 ;;
+            --device=*) v4l2_dev="''${1#*=}"; shift ;;
+            --device) v4l2_dev="''${2:?--device requires a path}"; shift 2 ;;
+            --audio) with_audio=1; shift ;;
+            --no-audio) with_audio=0; shift ;;
+            -h|--help)
+              echo "Usage: phone webcam [--usb|--wifi|--tailscale] [--facing=back|front] [--size=1920x1080] [--fps=30] [--device=/dev/video10] [--audio] [scrcpy args...]"
+              return 0
+              ;;
+            --)
+              shift
+              extra_args+=("$@")
+              break
+              ;;
+            *)
+              extra_args+=("$1")
+              shift
+              ;;
+          esac
+        done
+
+        if [[ ! -e "$v4l2_dev" ]]; then
+          echo "Error: v4l2loopback device $v4l2_dev not found." >&2
+          echo "Ensure workstation.phoneWebcam.enable = true is active and rebooted." >&2
+          return 1
+        fi
+
+        local scrcpy_args=(
+          --video-source=camera
+          "--camera-facing=$facing"
+          "--camera-size=$size"
+          "--camera-fps=$fps"
+          "--v4l2-sink=$v4l2_dev"
+          --no-playback
+        )
+        if [[ "$with_audio" -eq 0 ]]; then
+          scrcpy_args+=(--no-audio)
+        fi
+        scrcpy_args+=("''${extra_args[@]}")
+
+        echo "==> Streaming Pixel ($facing camera, $size @ ''${fps}fps) to $v4l2_dev (Ctrl+C to stop)..."
+        if [[ "$mode" == "usb" ]]; then
+          exec scrcpy --select-usb "''${scrcpy_args[@]}"
+        elif [[ "$mode" == "tailscale" ]]; then
+          ensure_wifi_connected 1 || {
+            echo "Error: could not connect over Tailscale. Run 'phone connect --tailscale <port>' first." >&2
+            return 1
+          }
+          exec scrcpy --select-tcpip "''${scrcpy_args[@]}"
+        elif [[ "$mode" == "wifi" ]]; then
+          ensure_wifi_connected 0 || {
+            echo "Error: no wireless ADB target found. Run 'phone connect <host:port>' first." >&2
+            return 1
+          }
+          exec scrcpy --select-tcpip "''${scrcpy_args[@]}"
+        else
+          if has_usb_device; then
+            exec scrcpy --select-usb "''${scrcpy_args[@]}"
+          elif ensure_wifi_connected 0; then
+            exec scrcpy --select-tcpip "''${scrcpy_args[@]}"
+          else
+            echo "Error: no USB device detected and no wireless ADB target reachable." >&2
+            return 1
+          fi
+        fi
+      }
+
       cmd_pair() {
         if [[ $# -lt 1 ]]; then
           echo "Usage: phone pair <host:port> [pairing_code]" >&2
@@ -328,6 +416,7 @@ let
 
       case "$cmd" in
         mirror)     cmd_mirror "$@" ;;
+        webcam)     cmd_webcam "$@" ;;
         pair)       cmd_pair "$@" ;;
         connect)    cmd_connect "$@" ;;
         disconnect) adb disconnect ;;
@@ -361,6 +450,7 @@ in
     local -a commands
     commands=(
       'mirror:Mirror phone screen via scrcpy'
+      'webcam:Stream Pixel camera to v4l2loopback (/dev/video10)'
       'pair:Pair Android 11+ Wireless Debugging'
       'connect:Connect wireless ADB and save target'
       'disconnect:Disconnect wireless ADB sessions'
@@ -383,6 +473,18 @@ in
           '--tailscale[Force wireless ADB over Tailscale]' \
           '--screen-off[Turn phone screen off while mirroring]' \
           '--no-audio[Disable audio forwarding]'
+        ;;
+      webcam)
+        _arguments \
+          '--usb[Force USB connection]' \
+          '--wifi[Force wireless ADB connection]' \
+          '--tailscale[Force wireless ADB over Tailscale]' \
+          '--facing=[Camera facing]:facing:(back front)' \
+          '--size=[Camera resolution]:size:(1920x1080 1280x720 3840x2160)' \
+          '--fps=[Camera framerate]:fps:(30 60)' \
+          '--device=[v4l2loopback device path]:device:_files' \
+          '--audio[Forward phone microphone audio]' \
+          '--no-audio[Disable audio forwarding (default)]'
         ;;
       connect)
         _arguments '--tailscale[Connect via pixel-9-pro-xl Tailscale IP]'

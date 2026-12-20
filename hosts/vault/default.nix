@@ -11,6 +11,7 @@ in
     ../../modules/vaultwarden.nix
     ../../modules/vault-backup.nix
     ../../modules/vault-alerts.nix
+    ../../modules/syncthing-vault.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -55,6 +56,9 @@ in
 
   # Push failure alerts for vaultwarden, caddy, and backup units via ntfy.sh.
   services.vaultAlerts.enable = true;
+
+  # Always-on Tailscale-only Syncthing peer for hsiq, Steam Deck, and Pixel.
+  services.vaultSyncthing.enable = true;
 
   system.stateVersion = "26.05";
 }

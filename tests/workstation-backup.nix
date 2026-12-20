@@ -70,6 +70,8 @@ pkgs.testers.runNixOSTest {
     assert hsiq.succeed("cat /tmp/ws-restore/home/hsiq/Documents/notes.txt").strip() == "important-document"
     assert hsiq.succeed("cat /tmp/ws-restore/home/hsiq/.ssh/id_test").strip() == "private-key-placeholder"
     hsiq.fail("test -e /tmp/ws-restore/home/hsiq/Projects/app/.direnv/cache.txt")
+    verify_out = hsiq.succeed("restic-workstation-verify")
+    assert "bytes restored, cleaned up on exit" in verify_out, verify_out
 
     # 3. Start mock ntfy HTTP server
     hsiq.succeed("echo 'http://127.0.0.1:18080/ws-test' > /run/test-ntfy-url")

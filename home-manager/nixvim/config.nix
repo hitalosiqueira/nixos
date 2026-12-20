@@ -4,6 +4,7 @@
     {
       extraPackages = with pkgs; [
         nixfmt
+        shfmt
         ripgrep
         fd
       ];
@@ -20,8 +21,34 @@
 
       plugins = {
         commentary.enable = true;
+        conform-nvim = {
+          enable = true;
+          settings = {
+            format_on_save = {
+              timeout_ms = 2000;
+              lsp_format = "fallback";
+            };
+            formatters_by_ft = {
+              nix = [ "nixfmt" ];
+              python = [ "ruff_format" ];
+              go = [ "gofmt" ];
+              rust = [ "rustfmt" ];
+              sh = [ "shfmt" ];
+              bash = [ "shfmt" ];
+            };
+          };
+        };
+        diffview.enable = true;
         fidget.enable = true;
         fugitive.enable = true;
+        oil = {
+          enable = true;
+          settings = {
+            default_file_explorer = true;
+            view_options.show_hidden = true;
+          };
+        };
+        trouble.enable = true;
         tmux-navigator.enable = true;
         gitsigns = {
           enable = true;

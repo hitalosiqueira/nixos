@@ -2,6 +2,7 @@
   config,
   inputs,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -17,6 +18,53 @@ let
     else
       null;
   isLocalRepo = lib.hasPrefix "/" cfg.repository;
+
+  verifyScript = pkgs.writeShellApplication {
+    name = "restic-vaultwarden-verify";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+      pkgs.sqlite
+    ];
+    text = ''
+      RESTIC_BIN="/run/current-system/sw/bin/restic-vaultwarden"
+      if [ ! -x "$RESTIC_BIN" ]; then
+        echo "ERROR: $RESTIC_BIN not found." >&2
+        exit 1
+      fi
+
+      TMP_DIR="$(mktemp -d)"
+      trap 'rm -rf "$TMP_DIR"' EXIT
+
+      echo "==> Checking latest Vaultwarden snapshot..."
+      SNAP_ID="$("$RESTIC_BIN" --no-lock snapshots --latest 1 --json | jq -r '.[0].short_id // empty')"
+      if [ -z "$SNAP_ID" ]; then
+        echo "ERROR: No snapshots found in Vaultwarden Restic repository." >&2
+        exit 1
+      fi
+      echo "Latest snapshot: $SNAP_ID"
+
+      echo "==> Running repository integrity check (5% data subset)..."
+      "$RESTIC_BIN" check --read-data-subset=5%
+
+      echo "==> Restoring Vaultwarden SQLite database into temporary directory..."
+      "$RESTIC_BIN" --no-lock restore "$SNAP_ID" --target "$TMP_DIR" --include "${config.services.vaultwarden.backupDir}/db.sqlite3"
+
+      RESTORED_DB="$TMP_DIR${config.services.vaultwarden.backupDir}/db.sqlite3"
+      if [ ! -s "$RESTORED_DB" ]; then
+        echo "ERROR: Restored database missing or empty: $RESTORED_DB" >&2
+        exit 1
+      fi
+
+      echo "==> Running SQLite PRAGMA integrity_check..."
+      CHECK_RES="$(sqlite3 "$RESTORED_DB" "PRAGMA integrity_check;")"
+      if [ "$CHECK_RES" != "ok" ]; then
+        echo "ERROR: SQLite integrity_check failed: $CHECK_RES" >&2
+        exit 1
+      fi
+      echo "OK: Vaultwarden snapshot $SNAP_ID verified ($(stat -c %s "$RESTORED_DB") bytes, SQLite integrity: ok)."
+    '';
+  };
 in
 {
   imports = [
@@ -72,6 +120,8 @@ in
     };
 
     systemd.tmpfiles.rules = lib.optional isLocalRepo "d ${cfg.repository} 0700 root root -";
+
+    environment.systemPackages = [ verifyScript ];
 
     services.restic.backups.vaultwarden = {
       inherit (cfg) repository timerConfig;
