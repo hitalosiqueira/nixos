@@ -803,6 +803,20 @@
             pkgs = sysPkgs;
             inherit (nixpkgs) lib;
           };
+          # nrg's home-manager profile owns these on macOS; shipping them here would shadow it
+          devEnvShell = import ./home-manager/shell/config.nix {
+            pkgs = sysPkgs;
+            inherit (nixpkgs) lib;
+            excludePackages = nixpkgs.lib.optionals sysPkgs.stdenv.isDarwin (
+              with sysPkgs;
+              [
+                direnv
+                dust
+                fzf
+                ripgrep
+              ]
+            );
+          };
           gitShared = import ./home-manager/git/config.nix {
             pkgs = sysPkgs;
             inherit (nixpkgs) lib;
@@ -817,7 +831,7 @@
               nixvimPkg
               tmuxPkg
               kittyShared.package
-              shellShared.package
+              devEnvShell.package
               devEnvSetup
             ];
           };

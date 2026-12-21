@@ -1,4 +1,8 @@
-{ pkgs, lib }:
+{
+  pkgs,
+  lib,
+  excludePackages ? [ ],
+}:
 let
   tomlFormat = pkgs.formats.toml { };
 
@@ -473,6 +477,6 @@ in
 
   package = pkgs.buildEnv {
     name = "hsiq-shell";
-    paths = portableCliPackages ++ [ shellShare ];
+    paths = (lib.subtractLists excludePackages portableCliPackages) ++ [ shellShare ];
   };
 }
