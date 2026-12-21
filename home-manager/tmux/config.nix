@@ -108,6 +108,10 @@ let
     bind a display-popup -E -w 85% -h 80% "${sessionizer}/bin/tmux-sessionizer --agy"
     bind A display-popup -E -w 90% -h 85% "agy agentview"
 
+    # Compact Catppuccin Mocha badge when agy windows (@agy_conv_id) are open
+    set -g status-right-length 100
+    set -ag status-right " #(${sessionizer}/bin/tmux-sessionizer --status-badge)"
+
     # don't exit copy mode after dragging with mouse
     unbind -T copy-mode-vi MouseDragEnd1Pane
   '';

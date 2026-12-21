@@ -309,7 +309,56 @@ show_status() {
     log "  git include:      not configured"
   fi
 
+  local git_email
+  git_email="$(git config --global user.email 2>/dev/null || true)"
+  if [[ -n "$git_email" ]]; then
+    log "  git user.email:   $git_email (local)"
+  else
+    log "  git user.email:   unset (set locally with: git config --global user.email ...)"
+  fi
+
+  local missing_tools=()
+  local tool
+  for tool in nvim tmux tmux-sessionizer fzf zoxide atuin delta lazygit yazi eza bat; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      missing_tools+=("$tool")
+    fi
+  done
+  if [[ "${#missing_tools[@]}" -eq 0 ]]; then
+    log "  core CLI tools:   all present on PATH"
+  else
+    log "  core CLI tools:   missing (${missing_tools[*]})"
+  fi
+
+  if [[ -n "${NIX_SSL_CERT_FILE:-}" && ! -r "${NIX_SSL_CERT_FILE}" ]]; then
+    log "  TLS certs:        WARN NIX_SSL_CERT_FILE points to unreadable path (${NIX_SSL_CERT_FILE})"
+  elif [[ -n "${SSL_CERT_FILE:-}" && ! -r "${SSL_CERT_FILE}" ]]; then
+    log "  TLS certs:        WARN SSL_CERT_FILE points to unreadable path (${SSL_CERT_FILE})"
+  else
+    log "  TLS certs:        ok"
+  fi
+
   if [[ "$(uname -s)" == "Darwin" ]]; then
+    if ls "$HOME/Library/Fonts/"*JetBrainsMono* /Library/Fonts/*JetBrainsMono* >/dev/null 2>&1; then
+      log "  font:             JetBrainsMono Nerd Font installed"
+    else
+      log "  font:             missing (run: dev-env-setup --install-fonts)"
+    fi
+
+    if [[ -d "/Applications/Kitty.app" || -d "$HOME/Applications/Kitty.app" ]]; then
+      log "  kitty.app:        present"
+    elif command -v kitty >/dev/null 2>&1; then
+      log "  kitty.app:        not found (using Nix kitty binary; optional: brew install --cask kitty)"
+    else
+      log "  kitty.app:        missing (install via: brew install --cask kitty)"
+    fi
+
+    if [[ -d "/opt/homebrew/bin" && ":$PATH:" != *":/opt/homebrew/bin:"* ]]; then
+      log "  homebrew PATH:    /opt/homebrew/bin exists but is not on PATH (add to ~/.zshrc.local)"
+    else
+      log "  homebrew PATH:    ok"
+    fi
+
     if [[ -f "$CAPS_PLIST" ]]; then
       log "  caps-to-ctrl:     enabled ($CAPS_PLIST)"
     else

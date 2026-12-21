@@ -29,6 +29,7 @@ Options:
   --agy                  Start in agy conversations mode (same as `ta`)
   --list-projects        Print tab-delimited project entries
   --list-agy             Print tab-delimited agy conversation entries
+  --status-badge         Print compact tmux status-bar badge for open agy windows
   --preview KIND TARGET  Render fzf preview for a selected entry
   -h, --help             Show this help message
 
@@ -148,6 +149,19 @@ list_projects() {
         printf 'dir\t[zoxide]  %s\t%s\n' "$short_p" "$zdir"
       fi
     done < <(zoxide query -l 2>/dev/null || true)
+  fi
+}
+
+status_badge() {
+  local count=0
+  local cid
+  while IFS= read -r cid; do
+    [[ -n "$cid" ]] || continue
+    count=$((count + 1))
+  done < <(tmux list-windows -a -F '#{@agy_conv_id}' 2>/dev/null || true)
+
+  if [[ "$count" -gt 0 ]]; then
+    printf '#[fg=#1e1e2e,bg=#cba6f7,bold] agy:%d #[default]' "$count"
   fi
 }
 
@@ -453,6 +467,10 @@ main() {
       ;;
     --list-agy)
       list_agy
+      exit 0
+      ;;
+    --status-badge)
+      status_badge
       exit 0
       ;;
     --preview)

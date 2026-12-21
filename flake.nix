@@ -363,6 +363,13 @@
               printf '%s\n' "$keys" | grep -Eq 'bind-key +-T prefix +a '
               printf '%s\n' "$keys" | grep -Eq 'bind-key +-T prefix +A '
               printf '%s\n' "$keys" | grep -Eq 'bind-key +-T prefix +r '
+              tmux -L smoke-test show-options -g status-right | grep -q -- '--status-badge'
+
+              # Verify --status-badge is empty with 0 agy windows and renders agy:1 when tagged
+              TMUX_SOCK="$TMUX_TMPDIR/tmux-$(id -u)/smoke-test"
+              test -z "$(TMUX="$TMUX_SOCK,0,0" tmux-sessionizer --status-badge)"
+              tmux -L smoke-test set-window-option -t smoke:1 @agy_conv_id "test-conv-1"
+              TMUX="$TMUX_SOCK,0,0" tmux-sessionizer --status-badge | grep -q 'agy:1'
               tmux -L smoke-test kill-server
 
               # Verify self-contained kitty config export (no /nix/store references)
@@ -451,8 +458,14 @@
                 fi
               done
 
+              unset NIX_SSL_CERT_FILE SSL_CERT_FILE
               status_out="$(dev-env-setup --status)"
               printf '%s\n' "$status_out" | grep -q 'git include:      active'
+              printf '%s\n' "$status_out" | grep -q 'git user.email:   work@company.example'
+              printf '%s\n' "$status_out" | grep -q 'core CLI tools:   all present on PATH'
+              printf '%s\n' "$status_out" | grep -q 'TLS certs:        ok'
+              warn_out="$(NIX_SSL_CERT_FILE=/nonexistent/ca.pem dev-env-setup --status)"
+              printf '%s\n' "$warn_out" | grep -q 'TLS certs:        WARN'
               touch $out
             '';
 
