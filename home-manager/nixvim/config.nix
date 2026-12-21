@@ -125,7 +125,7 @@
     (import ./completions.nix)
     (import ./keymaps.nix)
     (import ./lsp.nix)
-    (import ./obsidian.nix)
+    (import ./obsidian.nix { inherit pkgs; })
     (import ./treesitter.nix)
     (import ./vim-test.nix { inherit pkgs; })
   ];

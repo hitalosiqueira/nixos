@@ -164,32 +164,32 @@
       options.desc = "Search TODO comments";
     }
     {
-      action = ":Obsidian quick_switch<cr>";
+      action.__raw = "function() _G.hsiq_obsidian_cmd('quick_switch') end";
       key = "<leader>oo";
       options.desc = "Obsidian quick switch";
     }
     {
-      action = ":Obsidian search<cr>";
+      action.__raw = "function() _G.hsiq_obsidian_cmd('search') end";
       key = "<leader>os";
       options.desc = "Obsidian search vault";
     }
     {
-      action = ":Obsidian new<cr>";
+      action.__raw = "function() _G.hsiq_obsidian_cmd('new') end";
       key = "<leader>on";
       options.desc = "Obsidian new note";
     }
     {
-      action = ":Obsidian today<cr>";
+      action.__raw = "function() _G.hsiq_obsidian_cmd('today') end";
       key = "<leader>od";
       options.desc = "Obsidian today's daily note";
     }
     {
-      action = ":Obsidian backlinks<cr>";
+      action.__raw = "function() _G.hsiq_obsidian_cmd('backlinks') end";
       key = "<leader>ob";
       options.desc = "Obsidian backlinks";
     }
     {
-      action = ":Obsidian template<cr>";
+      action.__raw = "function() _G.hsiq_obsidian_cmd('template') end";
       key = "<leader>ot";
       options.desc = "Obsidian insert template";
     }

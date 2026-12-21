@@ -43,9 +43,9 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Declarative Obsidian (`programs.obsidian` + CLI) managing a **Hybrid PARA + Learnings** vault at `~/Sync/notes` (`00-Inbox`, `10-Projects`, `20-Learnings`, `30-Areas` including `House.md`, `40-Archive`, `Daily`, `Weekly`, `Templates`) with Catppuccin Mocha styling, Vim mode, native Obsidian Bases dashboards (`Home.md` + `Dashboards.base`), non-destructive template seeding, `.stignore` isolating Nix-managed `.obsidian/` symlinks for clean Syncthing sync to `vault` & Pixel, daily Restic backups, Plasma workspace 4 placement, and always-on `ntfy.sh` daily/weekly house chore reminders on `vault` (`modules/chore-reminders.nix`).
   - Quick-capture `note` CLI (`home-manager/obsidian.nix`, Zsh tab-completed, aliases `ni`/`np`/`nl`/`nd`/`nw`/`nc`/`ns`/`notes`) for capturing ideas, projects, learnings, daily bullets, weekly schedules/chores, listing inbox items, `rg`+`fzf`+`bat` vault search, and Tailscale-only Syncthing pairing/status (`note sync-pair vault`, `note sync-pair pixel <device-id>`, `note sync-status`), paired with NixVim `obsidian.nvim` (`<leader>o*` keymaps, Telescope search, and built-in `obsidian-ls` wikilink completion).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
-  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_note`, `_phone`, `_syshealth`, `_usb`), and automatic attachment to the `main` tmux session.
+  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_note`, `_phone`, `_syshealth`, `_tmux-sessionizer`, `_usb`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, global `.gitignore`, declarative `gh` (SSH protocol), declarative `lazygit` (Catppuccin Mocha + `delta` pager), `lazydocker` (wired to rootless Podman's user socket via `DOCKER_HOST`), `atuin` (encrypted `Ctrl-R` shell history syncing to `https://vault.tail04b7a1.ts.net:8444`), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `xh`, `doggo`, `mtr`, `duf`, `dust`, `shfmt`, `ffmpeg`, and `btop`.
-  - **Unified Catppuccin Mocha** across `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding & 10k scrollback), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`, plus `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore), `vicinae`, `bat`, `btop`, `fzf`, `yazi`, `delta`, and `lazygit`.
+  - **Unified Catppuccin Mocha & Portable Dev Env**: Single-source-of-truth `shell` (Zsh + Powerlevel10k + `zsh-autosuggestions` + `zsh-syntax-highlighting` + 19 Catppuccin-themed CLIs + local-only Atuin on work machines + `~/.zshrc.local` override hook + IDE/NO_TMUX-safe tmux auto-attach), identity-free `git` UX (`delta`, `lazygit`, `zdiff3`, `histogram`, `rerere`, aliases, global ignores via `include.path` without touching work identity/signing), `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding, 10k scrollback, macOS Option-as-Alt + `kitty-sync-config`), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`, `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore, and `tmux-sessionizer` `ts`/`ta`/`<prefix> f`/`a`/`A` integrating project directories, `zoxide`, and `agy` conversations with `@agy_conv_id` window deduplication), `nixvim` (with `obsidian.nvim` cleanly guarded when `~/Sync/notes` is absent), and `dev-env-setup` (idempotent one-command bootstrap with macOS `JetBrainsMono Nerd Font` install & optional `--caps-to-ctrl` LaunchAgent) — all exported as standalone packages (`#nixvim`, `#tmux`, `#kitty`, `#shell`, `#dev-env`) and `homeModules` for Linux & Apple Silicon macOS.
 - **Editor (NixVim)**:
   - Neovim configured declaratively as the default editor with Catppuccin (transparent background), `lualine`, `nvim-autopairs`, `conform-nvim` (format-on-save with `nixfmt`, `ruff_format`, `gofmt`, `rustfmt`, `shfmt`, `prettierd`/`prettier`, and LSP fallback), `oil.nvim` (buffer-style file explorer), `trouble.nvim` (diagnostics & TODO panel), `todo-comments.nvim` (highlighted `TODO`/`FIXME` with Telescope & Trouble search), `flash.nvim` (fast jump & Treesitter selection via `<leader>j`/`<leader>J`), `indent-blankline.nvim`, `diffview.nvim` (Git diffs & file history), `nvim-cmp` + LuaSnip, Treesitter (+ context), Telescope, Fugitive, Gitsigns, Undotree, `vim-test`, and DAP (`nvim-dap` + `dap-go`).
   - Preconfigured LSP servers: `gopls`, `basedpyright`, `ruff`, `ts_ls`, `rust_analyzer`, `dockerls`, `bashls`, `jsonls`, `lua_ls`, `marksman`, `yamlls`, and `nixd` (`nixfmt`).
@@ -130,21 +130,33 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── GEMINI.md                   # Persistent global Antigravity context linked into `~/.gemini/config/GEMINI.md`
     ├── antigravity.nix             # Google Antigravity CLI (`agy`), global `GEMINI.md`, & declarative global skills (`~/.gemini/config/skills/`)
     ├── brave.nix                   # Declarative Brave extensions, Plasma browser integration & XDG MIME defaults
-    ├── default.nix                 # User packages, nh, NixVim, electronics & Plasma options
+    ├── default.nix                 # User packages, nh, NixVim, Tmux, Kitty, Shell, Git, electronics & Plasma options
+    ├── dev-env/                    # Unified portable bootstrap CLI (`dev-env-setup` for macOS/Linux)
+    │   ├── default.nix             # Packages `dev-env-setup` with Catppuccin templates, Git UX & JetBrainsMono Nerd Font
+    │   └── setup.sh                # Idempotent ~/.zshrc hook, Catppuccin configs, local-only Atuin, Git include & optional macOS Caps->Ctrl
     ├── electronics.nix             # Opt-in electronics learning & simulation suite (`simulide`, `kicad-small`, `ngspice`, `fritzing`, `arduino-cli`)
-    ├── git.nix                     # Git identity, global ignores, YubiKey SSH signing, aliases, rebase, zdiff3, delta, declarative gh & lazygit (Catppuccin Mocha)
+    ├── git/                        # Portable Git UX (exported as homeModules.git; identity/signing opt-in for `hsiq`)
+    │   ├── default.nix             # Opt-in Home Manager module (myGit.enable, myGit.enablePersonalIdentity)
+    │   └── config.nix              # Shared identity-free Git defaults, ignores, delta & lazygit (Catppuccin Mocha)
     ├── kdeconnect.nix              # Declarative Tailscale peer IP sync (`kdeconnect-sync-peers`) for tailscaleOnly KDE Connect
-    ├── kitty.nix                   # Kitty terminal (Catppuccin Mocha)
+    ├── kitty/                      # Portable Kitty setup (exported as homeModules.kitty & packages.<system>.kitty)
+    │   ├── default.nix             # Opt-in Home Manager module (myKitty.enable)
+    │   └── config.nix              # Shared Catppuccin Mocha Kitty config, wrapped binary & `kitty-sync-config` helper
     ├── mpv.nix                     # Wayland hardware-accelerated mpv (uosc, thumbfast, mpris) & video XDG MIME defaults
     ├── obsidian.nix                # Declarative Obsidian vault (`~/Sync/notes`), Catppuccin Mocha CSS, PARA+Learnings templates/Bases, `note` CLI & Zsh completion
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
     ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror & v4l2loopback webcam, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
-    ├── shell.nix                   # Zsh, Powerlevel10k, Atuin, Yazi, custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_phone`, `_syshealth`, `_usb`), aliases & tmux autostart
+    ├── shell/                      # Portable Zsh + Catppuccin CLI layer (exported as homeModules.shell & packages.<system>.shell)
+    │   ├── default.nix             # Opt-in Home Manager module (myShell.enable, Atuin sync, personal aliases, Podman socket)
+    │   └── config.nix              # Shared Catppuccin Mocha themes, Zsh history, hardened tmux auto-attach, 19 CLIs & portable `init.zsh`
     ├── skills/                     # Global Antigravity skills (`learn-anything`, `commit-message`, `vault-projects`) linked into `~/.gemini/config/skills/`
     ├── ssh.nix                     # SSH agent and GitHub/vault/steamdeck host config (YubiKey ed25519-sk + fallback)
     ├── steamdeck.nix               # Unified `deck` CLI (stream/status/sync-pair/harvest/mount/mode/vpn), Deskflow, Moonlight & Vicinae entry
-    ├── tmux.nix                    # Tmux config (Catppuccin Mocha, vi mode, navigator, resurrect & continuum auto-save/restore)
+    ├── tmux/                       # Portable Tmux + agy sessionizer (exported as homeModules.tmux & packages.<system>.tmux)
+    │   ├── default.nix             # Opt-in Home Manager module (myTmux.enable) & Zsh completion
+    │   ├── config.nix              # Shared Catppuccin Mocha Tmux config, plugins, wrapped binary & sessionizer bundle (`ts`/`ta`)
+    │   └── sessionizer.sh          # Unified fzf project & Antigravity (`agy`) conversation sessionizer
     ├── vicinae.nix                 # Vicinae Qt6/Wayland launcher daemon (Catppuccin Mocha, layer-shell)
     └── nixvim/                     # Modular NixVim setup (exported as homeModules.nixvim & packages.<system>.nixvim)
         ├── default.nix             # Opt-in Home Manager module (myNixvim.enable)
@@ -220,7 +232,7 @@ All `vault` services are served over Tailscale HTTPS via Caddy (`tailscale0` onl
 
 ```bash
 nix fmt
-nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, skills, bitron-gate-tests, plasma-shortcuts, nixvim-smoke, cli-scripts, templates, deploy-rs
+nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, skills, bitron-gate-tests, plasma-shortcuts, nixvim-smoke, tmux-kitty-smoke, dev-env-smoke, cli-scripts, templates, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-test
@@ -423,29 +435,56 @@ nix run ~/nixos#test-vm
    ```
 3. Authenticate the new server on Tailscale (`sudo tailscale up`) with MagicDNS and HTTPS Certificates enabled in the Tailscale Admin Console.
 
-### Install Standalone NixVim Per-User (Linux & macOS)
+### Portable Dev Environment: Shell, Git UX, NixVim, Tmux & Kitty (Linux & Apple Silicon macOS)
 
-Install Neovim with this NixVim config into your user profile without modifying a shared flake or colliding with an existing Home Manager generation:
+Install your complete unified terminal & shell environment (`shell` Zsh/Powerlevel10k/19 Catppuccin CLIs + `nixvim` + `tmux` with `ts`/`ta` sessionizer + `kitty` + `dev-env-setup`) per-user on any Linux (`x86_64-linux`, `aarch64-linux`) or Apple Silicon macOS (`aarch64-darwin`) machine without Home Manager or colliding with corporate work configs:
 
 ```bash
-# Try without installing:
-nix run github:hitalosiqueira/nixos#nixvim
+# 1. Install the complete portable bundle:
+nix profile add github:hitalosiqueira/nixos#dev-env
 
-# Install per-user (supports x86_64-linux, aarch64-linux, x86_64-darwin, aarch64-darwin):
-nix profile add github:hitalosiqueira/nixos#nixvim
+# 2. One-time idempotent setup (appends 1 hook to ~/.zshrc, installs self-contained
+#    Catppuccin configs for kitty/bat/btop/yazi/lazygit, configures local-only Atuin,
+#    adds identity-free Git UX include, and installs JetBrainsMono Nerd Font on macOS):
+dev-env-setup
 
-# Upgrade later:
-nix profile upgrade nixvim
+# 3. (Optional on macOS) Map Caps Lock -> Ctrl via user LaunchAgent (reversible):
+dev-env-setup --caps-to-ctrl
+# Revert anytime with: dev-env-setup --undo-caps-to-ctrl
+
+# Upgrade everything atomically later:
+nix profile upgrade dev-env
 ```
 
-Alternatively, import the opt-in Home Manager module in a personal flake:
+Machine-local overrides (work `PATH`s, corporate proxies, custom `TMUX_SESSIONIZER_DIRS`, or `NO_TMUX=1`) live in `~/.zshrc.local` (seeded on first run, never overwritten). Personal Atuin sync (`vault`), personal Git email, and YubiKey signing are strictly excluded from portable installs.
+
+Individual packages can also be tried or installed standalone:
+
+```bash
+nix run github:hitalosiqueira/nixos#nixvim
+nix run github:hitalosiqueira/nixos#tmux
+nix run github:hitalosiqueira/nixos#kitty
+nix profile add github:hitalosiqueira/nixos#shell
+```
+
+Alternatively, import the opt-in Home Manager modules in a personal flake:
 
 ```nix
 inputs.hsiq-nixos.url = "github:hitalosiqueira/nixos";
 
 # In your Home Manager configuration:
-imports = [ inputs.hsiq-nixos.homeModules.nixvim ];
+imports = [
+  inputs.hsiq-nixos.homeModules.nixvim
+  inputs.hsiq-nixos.homeModules.tmux
+  inputs.hsiq-nixos.homeModules.kitty
+  inputs.hsiq-nixos.homeModules.shell
+  inputs.hsiq-nixos.homeModules.git
+];
 myNixvim.enable = true;
+myTmux.enable = true;
+myKitty.enable = true;
+myShell.enable = true;
+myGit.enable = true;
 ```
 
 ### Steam Deck (SteamOS) Integration

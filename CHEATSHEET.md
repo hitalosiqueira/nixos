@@ -27,7 +27,10 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
 | `Ctrl + R` / `Up` | Search Atuin shell history (encrypted sync to `https://vault.tail04b7a1.ts.net:8444`; space-prefixed & secret commands are omitted) |
 | `agy` | Google Antigravity CLI (context: `AGENTS.md` + `~/.gemini/config/GEMINI.md`; global skills: `learn-anything`, `commit-message`, `vault-projects`; workspace: `declarative-nixos`) |
-| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS, skills, `bitron-gate-tests` & `plasma-shortcuts` checks, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
+| `ts [path]` / `ta` (`tmux-sessionizer`) | Unified `fzf` tmux project sessionizer (`TMUX_SESSIONIZER_DIRS` + `zoxide`) & `agy` conversation switcher (`Ctrl-A` / `Ctrl-P` live toggle, `@agy_conv_id` window dedup; Zsh tab-completed) |
+| `kitty-sync-config [--print\|--install]` | Export or install a self-contained Catppuccin Mocha `kitty.conf` (ideal for macOS Homebrew `Kitty.app`) |
+| `dev-env-setup [--status\|--dry-run\|--caps-to-ctrl]` | Bootstrap/sync unified Zsh/Powerlevel10k hook, Catppuccin configs, local-only Atuin, identity-free Git UX, JetBrainsMono Nerd Font & optional macOS Caps→Ctrl (`--undo-caps-to-ctrl`) |
+| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS, skills, `bitron-gate-tests` & `plasma-shortcuts` checks, `nixvim-smoke`, `tmux-kitty-smoke` & `dev-env-smoke` tests, CLI script checks, template checks & `deploy-rs` checks |
 
 ## KDE Plasma 6 (`hsiq`)
 
@@ -67,6 +70,9 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `Ctrl + H / J / K / L` | Tmux + Neovim | Navigate seamlessly across Neovim splits & tmux panes |
 | `<prefix> h / j / k / l` | Tmux | Resize pane by 5 cells |
 | `<prefix> \|` / `<prefix> -` | Tmux | Split pane horizontally / vertically in current working directory |
+| `<prefix> f` / `<prefix> a` | Tmux | Open `tmux-sessionizer` popup (projects / `agy` conversations; press `Ctrl-A` / `Ctrl-P` inside popup to switch modes) |
+| `<prefix> A` | Tmux | Open floating `agy agentview` popup |
+| `<prefix> r` | Tmux | Reload tmux configuration |
 | `<prefix> Ctrl-s` / `<prefix> Ctrl-r` | Tmux | Manually save / restore tmux session (`tmux-resurrect`; also auto-saves every 15m) |
 | `<leader>sf` / `<leader>sw` | NixVim | Telescope find files / live grep |
 | `<leader>sb` / `<leader>so` | NixVim | Telescope open buffers / recent files |
@@ -134,4 +140,4 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Run `vault` restore-drill & SQLite check (also runs monthly via timer) | `ssh hsiq@vault 'sudo restic-vaultwarden-verify'` (5% check + SQLite `PRAGMA integrity_check`) |
 | Test installer & config in local QEMU VM | `nix run ~/nixos#test-vm` (clean up with `./scripts/test-vm.sh --clean`) |
 | Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#workstation-backup-test`, `#anon-vm-test`) |
-| Run portable NixVim on any Linux/macOS | `nix run github:hitalosiqueira/nixos#nixvim` |
+| Run portable dev env (Shell, Git UX, NixVim, Tmux, Kitty) on Linux & Apple Silicon macOS | `nix profile add github:hitalosiqueira/nixos#dev-env && dev-env-setup` (optional macOS Caps→Ctrl: `dev-env-setup --caps-to-ctrl`; upgrade: `nix profile upgrade dev-env`) |

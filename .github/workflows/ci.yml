@@ -40,8 +40,12 @@ jobs:
           done
           nix eval --raw .#packages.x86_64-linux.installer-iso.drvPath
           echo ""
-          nix eval --raw .#packages.x86_64-linux.nixvim.drvPath
-          echo ""
+          for sys in x86_64-linux aarch64-linux aarch64-darwin; do
+            for pkg in nixvim tmux kitty shell dev-env; do
+              nix eval --raw ".#packages.${sys}.${pkg}.drvPath"
+              echo ""
+            done
+          done
           for shell in $(nix eval --json .#devShells.x86_64-linux --apply builtins.attrNames | jq -r '.[]'); do
             nix eval --raw ".#devShells.x86_64-linux.${shell}.drvPath"
             echo ""

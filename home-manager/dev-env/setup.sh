@@ -1,0 +1,426 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SHELL_SHARE="${HSIQ_SHELL_SHARE:?HSIQ_SHELL_SHARE must be set}"
+GITCONFIG_SHARED="${HSIQ_GITCONFIG_SHARED:?HSIQ_GITCONFIG_SHARED must be set}"
+GITIGNORE_GLOBAL="${HSIQ_GITIGNORE_GLOBAL:?HSIQ_GITIGNORE_GLOBAL must be set}"
+LAZYGIT_CONFIG="${HSIQ_LAZYGIT_CONFIG:?HSIQ_LAZYGIT_CONFIG must be set}"
+KITTY_SYNC="${HSIQ_KITTY_SYNC:?HSIQ_KITTY_SYNC must be set}"
+FONTS_DIR="${HSIQ_FONTS_DIR:?HSIQ_FONTS_DIR must be set}"
+
+XDG_CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
+MARKER_START="# >>> hsiq-dev-env >>>"
+MARKER_END="# <<< hsiq-dev-env <<<"
+CAPS_PLIST="$HOME/Library/LaunchAgents/com.hsiq.caps-to-ctrl.plist"
+
+DRY_RUN=0
+FORCE=0
+INSTALL_KITTY=1
+INSTALL_GIT=1
+INSTALL_FONTS="auto"
+DO_STATUS=0
+DO_CAPS=""
+
+usage() {
+  cat <<'EOF'
+Usage: dev-env-setup [OPTIONS]
+
+Bootstrap or sync the portable hsiq terminal/shell experience (Zsh + Powerlevel10k,
+Catppuccin Mocha configs for kitty/bat/btop/yazi/lazygit, local-only atuin, shared
+identity-free Git UX, and JetBrainsMono Nerd Font on macOS).
+
+Options:
+  --dry-run             Show planned actions without modifying files
+  --status              Inspect current installation status
+  --force               Overwrite existing user configs (still backs up first)
+  --no-kitty            Skip installing ~/.config/kitty/kitty.conf
+  --no-git              Skip adding shared Git UX include to ~/.gitconfig
+  --no-fonts            Skip installing JetBrainsMono Nerd Font
+  --install-fonts       Install JetBrainsMono Nerd Font (default on macOS; opt-in on Linux)
+  --caps-to-ctrl        (macOS) Install user LaunchAgent mapping Caps Lock -> Ctrl via hidutil
+  --undo-caps-to-ctrl   (macOS) Remove Caps Lock -> Ctrl LaunchAgent and reset mapping
+  -h, --help            Show this help message
+EOF
+}
+
+log() {
+  printf '%s\n' "$*"
+}
+
+install_file() {
+  local src="$1"
+  local dst="$2"
+  local preserve_existing="${3:-0}"
+
+  if [[ "$preserve_existing" -eq 1 && -e "$dst" && "$FORCE" -eq 0 ]]; then
+    log "  [keep]    $dst (already exists; pass --force to overwrite)"
+    return 0
+  fi
+
+  if [[ -f "$dst" ]] && cmp -s "$src" "$dst"; then
+    log "  [ok]      $dst (up to date)"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "  [dry-run] install $dst"
+    return 0
+  fi
+
+  mkdir -p "$(dirname "$dst")"
+  if [[ -e "$dst" && ! -L "$dst" ]]; then
+    local backup
+    backup="$dst.bak.$(date +%Y%m%d%H%M%S)"
+    cp "$dst" "$backup"
+    log "  [backup]  $backup"
+  fi
+  install -m 0644 "$src" "$dst"
+  log "  [write]   $dst"
+}
+
+sync_zshrc_hook() {
+  local zshrc="$HOME/.zshrc"
+  local block
+  block="$(cat <<'EOF'
+# >>> hsiq-dev-env >>>
+for _hsiq_init in \
+  "$HOME/.nix-profile/share/hsiq-shell/init.zsh" \
+  "$HOME/.local/state/nix/profiles/profile/share/hsiq-shell/init.zsh" \
+  "/etc/profiles/per-user/$USER/share/hsiq-shell/init.zsh" \
+  "/nix/var/nix/profiles/default/share/hsiq-shell/init.zsh"; do
+  if [[ -r "$_hsiq_init" ]]; then
+    source "$_hsiq_init"
+    break
+  fi
+done
+unset _hsiq_init
+# <<< hsiq-dev-env <<<
+EOF
+)"
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "  [dry-run] ensure hsiq-dev-env hook in $zshrc"
+    return 0
+  fi
+
+  touch "$zshrc"
+  local tmp
+  tmp="$(mktemp)"
+  awk -v start="$MARKER_START" -v end="$MARKER_END" '
+    $0 == start { skip = 1; next }
+    $0 == end { skip = 0; next }
+    !skip { print }
+  ' "$zshrc" >"$tmp"
+
+  if [[ -s "$tmp" ]]; then
+    printf '\n' >>"$tmp"
+  fi
+  printf '%s\n' "$block" >>"$tmp"
+
+  if cmp -s "$tmp" "$zshrc"; then
+    rm -f "$tmp"
+    log "  [ok]      $zshrc hook (up to date)"
+  else
+    mv "$tmp" "$zshrc"
+    log "  [write]   $zshrc hook"
+  fi
+}
+
+seed_zshrc_local() {
+  local local_rc="$HOME/.zshrc.local"
+  if [[ -e "$local_rc" ]]; then
+    log "  [ok]      $local_rc (preserved)"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "  [dry-run] seed $local_rc"
+    return 0
+  fi
+
+  cat <<'EOF' >"$local_rc"
+# Machine-local Zsh overrides (sourced before tmux auto-attach; never overwritten by dev-env-setup)
+# Examples:
+#   export TMUX_SESSIONIZER_DIRS="$HOME/Code:$HOME/work:$HOME/Projects"
+#   export NO_TMUX=1
+EOF
+  log "  [seed]    $local_rc"
+}
+
+sync_git_include() {
+  local target_cfg="$XDG_CFG/hsiq-dev/gitconfig"
+  local target_ign="$XDG_CFG/hsiq-dev/gitignore"
+  install_file "$GITCONFIG_SHARED" "$target_cfg"
+  install_file "$GITIGNORE_GLOBAL" "$target_ign"
+
+  local existing
+  existing="$(git config --global --get-all include.path 2>/dev/null || true)"
+  if printf '%s\n' "$existing" | grep -Fxq "$target_cfg"; then
+    log "  [ok]      ~/.gitconfig include.path -> $target_cfg"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "  [dry-run] git config --global --add include.path $target_cfg"
+    return 0
+  fi
+
+  git config --global --add include.path "$target_cfg"
+  log "  [write]   ~/.gitconfig include.path -> $target_cfg (identity/signing untouched)"
+}
+
+install_fonts() {
+  local os
+  os="$(uname -s)"
+  local should_install=0
+  case "$INSTALL_FONTS" in
+    yes) should_install=1 ;;
+    no) should_install=0 ;;
+    auto)
+      if [[ "$os" == "Darwin" ]]; then
+        should_install=1
+      fi
+      ;;
+  esac
+
+  if [[ "$should_install" -eq 0 ]]; then
+    return 0
+  fi
+
+  local dst_dir
+  if [[ "$os" == "Darwin" ]]; then
+    dst_dir="$HOME/Library/Fonts"
+  else
+    dst_dir="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/JetBrainsMonoNerdFont"
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "  [dry-run] copy JetBrainsMonoNerdFont-*.ttf -> $dst_dir"
+    return 0
+  fi
+
+  mkdir -p "$dst_dir"
+  local copied=0
+  local f base
+  for f in "$FONTS_DIR"/JetBrainsMonoNerdFont-*.ttf; do
+    [[ -f "$f" ]] || continue
+    base="$(basename "$f")"
+    if [[ ! -f "$dst_dir/$base" ]] || ! cmp -s "$f" "$dst_dir/$base"; then
+      install -m 0644 "$f" "$dst_dir/$base"
+      copied=$((copied + 1))
+    fi
+  done
+
+  if [[ "$copied" -gt 0 ]]; then
+    log "  [write]   installed $copied JetBrainsMono Nerd Font files into $dst_dir"
+    if [[ "$os" != "Darwin" ]] && command -v fc-cache >/dev/null 2>&1; then
+      fc-cache -f "$dst_dir" >/dev/null 2>&1 || true
+    fi
+  else
+    log "  [ok]      JetBrainsMono Nerd Font already up to date in $dst_dir"
+  fi
+}
+
+setup_caps_to_ctrl() {
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    log "Note: --caps-to-ctrl is macOS-only (NixOS/Plasma configures Caps Lock -> Ctrl via xkb)."
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "  [dry-run] write $CAPS_PLIST and apply hidutil Caps Lock -> Ctrl mapping"
+    return 0
+  fi
+
+  mkdir -p "$(dirname "$CAPS_PLIST")"
+  cat <<'EOF' >"$CAPS_PLIST"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.hsiq.caps-to-ctrl</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/hidutil</string>
+    <string>property</string>
+    <string>--set</string>
+    <string>{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000039,"HIDKeyboardModifierMappingDst":0x7000000E0}]}</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>
+EOF
+  launchctl unload "$CAPS_PLIST" >/dev/null 2>&1 || true
+  launchctl load "$CAPS_PLIST" >/dev/null 2>&1 || true
+  /usr/bin/hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000039,"HIDKeyboardModifierMappingDst":0x7000000E0}]}' >/dev/null
+  log "  [write]   enabled Caps Lock -> Ctrl via $CAPS_PLIST"
+}
+
+undo_caps_to_ctrl() {
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    log "Note: --undo-caps-to-ctrl is macOS-only."
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "  [dry-run] remove $CAPS_PLIST and reset hidutil UserKeyMapping"
+    return 0
+  fi
+
+  if [[ -f "$CAPS_PLIST" ]]; then
+    launchctl unload "$CAPS_PLIST" >/dev/null 2>&1 || true
+    rm -f "$CAPS_PLIST"
+  fi
+  /usr/bin/hidutil property --set '{"UserKeyMapping":[]}' >/dev/null
+  log "  [write]   removed Caps Lock -> Ctrl mapping"
+}
+
+show_status() {
+  log "hsiq dev-env status:"
+  if [[ -f "$HOME/.zshrc" ]] && grep -Fq "$MARKER_START" "$HOME/.zshrc"; then
+    log "  zshrc hook:       installed"
+  else
+    log "  zshrc hook:       not installed"
+  fi
+
+  local f
+  for f in \
+    "$XDG_CFG/kitty/kitty.conf" \
+    "$XDG_CFG/bat/config" \
+    "$XDG_CFG/btop/btop.conf" \
+    "$XDG_CFG/yazi/theme.toml" \
+    "$XDG_CFG/lazygit/config.yml" \
+    "$XDG_CFG/atuin/config.toml" \
+    "$XDG_CFG/hsiq-dev/gitconfig"; do
+    if [[ -e "$f" ]]; then
+      log "  config:           present ($f)"
+    else
+      log "  config:           missing ($f)"
+    fi
+  done
+
+  local git_inc
+  git_inc="$(git config --global --get-all include.path 2>/dev/null || true)"
+  if printf '%s\n' "$git_inc" | grep -Fxq "$XDG_CFG/hsiq-dev/gitconfig"; then
+    log "  git include:      active"
+  else
+    log "  git include:      not configured"
+  fi
+
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    if [[ -f "$CAPS_PLIST" ]]; then
+      log "  caps-to-ctrl:     enabled ($CAPS_PLIST)"
+    else
+      log "  caps-to-ctrl:     disabled"
+    fi
+  fi
+}
+
+main() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dry-run)
+        DRY_RUN=1
+        shift
+        ;;
+      --status)
+        DO_STATUS=1
+        shift
+        ;;
+      --force)
+        FORCE=1
+        shift
+        ;;
+      --no-kitty)
+        INSTALL_KITTY=0
+        shift
+        ;;
+      --no-git)
+        INSTALL_GIT=0
+        shift
+        ;;
+      --no-fonts)
+        INSTALL_FONTS="no"
+        shift
+        ;;
+      --install-fonts)
+        INSTALL_FONTS="yes"
+        shift
+        ;;
+      --caps-to-ctrl)
+        DO_CAPS="enable"
+        shift
+        ;;
+      --undo-caps-to-ctrl)
+        DO_CAPS="disable"
+        shift
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        echo "Unknown option: $1 (use --help)" >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  if [[ "$DO_STATUS" -eq 1 ]]; then
+    show_status
+    exit 0
+  fi
+
+  if [[ "$DO_CAPS" == "enable" ]]; then
+    setup_caps_to_ctrl
+    exit 0
+  elif [[ "$DO_CAPS" == "disable" ]]; then
+    undo_caps_to_ctrl
+    exit 0
+  fi
+
+  log "Syncing hsiq portable dev environment..."
+  sync_zshrc_hook
+  seed_zshrc_local
+
+  if [[ "$INSTALL_KITTY" -eq 1 ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "  [dry-run] kitty-sync-config --install"
+    else
+      local kitty_args=(--install)
+      if [[ "$FORCE" -eq 1 ]]; then
+        kitty_args+=(--force)
+      fi
+      "$KITTY_SYNC" "${kitty_args[@]}" | sed 's/^/  /'
+    fi
+  fi
+
+  install_file "$SHELL_SHARE/bat/config" "$XDG_CFG/bat/config"
+  install_file "$SHELL_SHARE/bat/themes/Catppuccin Mocha.tmTheme" "$XDG_CFG/bat/themes/Catppuccin Mocha.tmTheme"
+  if [[ "$DRY_RUN" -eq 0 ]] && command -v bat >/dev/null 2>&1; then
+    XDG_CONFIG_HOME="$XDG_CFG" bat cache --build >/dev/null 2>&1 || true
+    log "  [ok]      bat theme cache rebuilt"
+  fi
+
+  install_file "$SHELL_SHARE/btop/btop.conf" "$XDG_CFG/btop/btop.conf"
+  install_file "$SHELL_SHARE/btop/themes/catppuccin_mocha.theme" "$XDG_CFG/btop/themes/catppuccin_mocha.theme"
+  install_file "$SHELL_SHARE/yazi/theme.toml" "$XDG_CFG/yazi/theme.toml"
+  install_file "$LAZYGIT_CONFIG" "$XDG_CFG/lazygit/config.yml"
+  install_file "$SHELL_SHARE/atuin/config.toml" "$XDG_CFG/atuin/config.toml" 1
+
+  if [[ "$INSTALL_GIT" -eq 1 ]]; then
+    sync_git_include
+  fi
+
+  install_fonts
+
+  log ""
+  log "Done! Open a new terminal (or run: exec zsh) to activate the unified shell."
+  if [[ "$(uname -s)" == "Darwin" && ! -f "$CAPS_PLIST" ]]; then
+    log "Optional macOS tip: map Caps Lock -> Ctrl with: dev-env-setup --caps-to-ctrl"
+  fi
+}
+
+main "$@"

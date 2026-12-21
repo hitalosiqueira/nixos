@@ -9,14 +9,14 @@ in
 {
   imports = [
     inputs.self.homeModules.nixvim
+    inputs.self.homeModules.tmux
+    inputs.self.homeModules.kitty
+    inputs.self.homeModules.shell
+    inputs.self.homeModules.git
     inputs.nix-index-database.homeModules.nix-index
     ./antigravity.nix
     ./brave.nix
-    ./kitty.nix
     ./mpv.nix
-    ./shell.nix
-    ./git.nix
-    ./tmux.nix
     ./plasma.nix
     ./vicinae.nix
     ./ssh.nix
@@ -65,6 +65,18 @@ in
   };
 
   myNixvim.enable = true;
+  myTmux.enable = true;
+  myKitty.enable = true;
+  myShell = {
+    enable = true;
+    atuinSyncAddress = "https://vault.tail04b7a1.ts.net:8444";
+    enablePersonalAliases = true;
+    enablePodmanSocket = true;
+  };
+  myGit = {
+    enable = true;
+    enablePersonalIdentity = true;
+  };
   electronics.enable = true;
 
   kdeconnect = {

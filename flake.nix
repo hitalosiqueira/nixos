@@ -56,7 +56,6 @@
       supportedSystems = [
         system
         "aarch64-linux"
-        "x86_64-darwin"
         "aarch64-darwin"
       ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
@@ -75,8 +74,14 @@
       ) (builtins.readDir ./hosts);
     in
     {
-      homeModules.nixvim = import ./home-manager/nixvim {
-        inherit (inputs) nixvim nixpkgs;
+      homeModules = {
+        nixvim = import ./home-manager/nixvim {
+          inherit (inputs) nixvim nixpkgs;
+        };
+        tmux = import ./home-manager/tmux;
+        kitty = import ./home-manager/kitty;
+        shell = import ./home-manager/shell;
+        git = import ./home-manager/git;
       };
 
       nixosConfigurations = nixpkgs.lib.mapAttrs (name: _: mkHost [ ./hosts/${name} ]) hostDirs;
@@ -281,6 +286,8 @@
             }
             ''
               find ${./scripts} -type f -name '*.sh' -exec shellcheck {} +
+              shellcheck ${./home-manager/tmux/sessionizer.sh}
+              shellcheck ${./home-manager/dev-env/setup.sh}
               shellcheck ${./.githooks/pre-commit}
               touch $out
             '';
@@ -301,15 +308,151 @@
               nativeBuildInputs = [ self.packages.${system}.nixvim ];
             }
             ''
+              # 1. Without ~/Sync/notes (portable work laptop scenario)
               HOME="$(mktemp -d)"
               export HOME
-              nvim --headless \
+              printf '# Hello\n' > "$HOME/test.md"
+              nvim --headless "$HOME/test.md" \
                 "+lua assert(vim.g.mapleader == ' ', 'mapleader not loaded')" \
                 "+lua assert(pcall(require, 'flash'), 'flash.nvim failed to load')" \
                 "+lua assert(pcall(require, 'todo-comments'), 'todo-comments.nvim failed to load')" \
                 "+lua assert(pcall(require, 'ibl'), 'indent-blankline.nvim failed to load')" \
-                "+lua assert(vim.v.errmsg == ''', 'vim errmsg: ' .. vim.v.errmsg)" \
+                "+lua assert(type(_G.hsiq_obsidian_cmd) == 'function', 'obsidian guard missing')" \
+                "+lua assert(vim.v.errmsg == ''', 'vim errmsg without vault: ' .. vim.v.errmsg)" \
                 +qa
+
+              # 2. With ~/Sync/notes (hsiq workstation scenario)
+              mkdir -p "$HOME/Sync/notes/00-Inbox" "$HOME/Sync/notes/Daily" "$HOME/Sync/notes/Templates"
+              nvim --headless \
+                "+lua assert(vim.fn.exists(':Obsidian') == 2, ':Obsidian command not registered when vault exists')" \
+                "+lua assert(vim.v.errmsg == ''', 'vim errmsg with vault: ' .. vim.v.errmsg)" \
+                +qa
+              touch $out
+            '';
+
+        tmux-kitty-smoke =
+          pkgs.runCommand "check-tmux-kitty-smoke"
+            {
+              nativeBuildInputs = [
+                self.packages.${system}.tmux
+                self.packages.${system}.kitty
+              ];
+            }
+            ''
+              HOME="$(mktemp -d)"
+              export HOME
+
+              tmux-sessionizer --help | grep -q -- '--agy'
+              ts --help | grep -q -- 'TMUX_SESSIONIZER_DIRS'
+              ta --help | grep -q -- '--list-agy'
+              kitty-sync-config --help | grep -q -- '--install'
+
+              # Fixture for --list-projects (leaf git repo, container dir, missing dir)
+              mkdir -p "$HOME/Projects/alpha" "$HOME/Projects/beta" "$HOME/leaf-repo/.git"
+              projects="$(TMUX_SESSIONIZER_DIRS="$HOME/Projects:$HOME/leaf-repo:$HOME/does-not-exist" tmux-sessionizer --list-projects)"
+              printf '%s\n' "$projects" | grep -q "$HOME/Projects/alpha"
+              printf '%s\n' "$projects" | grep -q "$HOME/Projects/beta"
+              printf '%s\n' "$projects" | grep -q "$HOME/leaf-repo"
+
+              # Verify standalone tmux.conf parses cleanly and registers keybindings
+              TMUX_TMPDIR="$(mktemp -d)"
+              export TMUX_TMPDIR
+              tmux -L smoke-test new-session -d -s smoke "sleep 30"
+              keys="$(tmux -L smoke-test list-keys -T prefix)"
+              printf '%s\n' "$keys" | grep -Eq 'bind-key +-T prefix +f '
+              printf '%s\n' "$keys" | grep -Eq 'bind-key +-T prefix +a '
+              printf '%s\n' "$keys" | grep -Eq 'bind-key +-T prefix +A '
+              printf '%s\n' "$keys" | grep -Eq 'bind-key +-T prefix +r '
+              tmux -L smoke-test kill-server
+
+              # Verify self-contained kitty config export (no /nix/store references)
+              kitty_out="$(kitty-sync-config --print)"
+              printf '%s\n' "$kitty_out" | grep -q 'JetBrainsMono Nerd Font'
+              printf '%s\n' "$kitty_out" | grep -q 'macos_option_as_alt yes'
+              printf '%s\n' "$kitty_out" | grep -qi '#1e1e2e'
+              if printf '%s\n' "$kitty_out" | grep -q '/nix/store'; then
+                echo "Unexpected /nix/store reference in standalone kitty.conf" >&2
+                exit 1
+              fi
+
+              touch $out
+            '';
+
+        dev-env-smoke =
+          pkgs.runCommand "check-dev-env-smoke"
+            {
+              nativeBuildInputs = [
+                self.packages.${system}.dev-env
+                pkgs.git
+                pkgs.zsh
+              ];
+            }
+            ''
+              HOME="$(mktemp -d)"
+              export HOME
+              export XDG_CONFIG_HOME="$HOME/.config"
+
+              # Seed simulated corporate work laptop dotfiles
+              printf 'export WORK_VAR=preserved\n' > "$HOME/.zshrc"
+              git config --global user.name "Work User"
+              git config --global user.email "work@company.example"
+              git config --global user.signingkey "ssh-ed25519 WORKKEY"
+
+              help_out="$(dev-env-setup --help)"
+              printf '%s\n' "$help_out" | grep -q -- '--caps-to-ctrl'
+              dry_out="$(dev-env-setup --dry-run --no-fonts)"
+              printf '%s\n' "$dry_out" | grep -q 'dry-run'
+
+              # Run twice to verify full idempotency
+              dev-env-setup --no-fonts
+              dev-env-setup --no-fonts
+
+              # Verify ~/.zshrc hook is idempotent and preserves corporate content
+              grep -Fxq 'export WORK_VAR=preserved' "$HOME/.zshrc"
+              hook_count="$(grep -Fc '# >>> hsiq-dev-env >>>' "$HOME/.zshrc")"
+              test "$hook_count" -eq 1
+              test -f "$HOME/.zshrc.local"
+
+              # Verify Zsh init script syntax
+              zsh -n "${self.packages.${system}.shell}/share/hsiq-shell/init.zsh"
+
+              # Verify Git UX include works WITHOUT touching work identity or signing
+              test "$(git config --global user.email)" = "work@company.example"
+              test "$(git config --global user.signingkey)" = "ssh-ed25519 WORKKEY"
+              test "$(git config merge.conflictStyle)" = "zdiff3"
+              test "$(git config core.pager)" = "delta"
+              if grep -Eiq 'email|signingkey' "$XDG_CONFIG_HOME/hsiq-dev/gitconfig"; then
+                echo "Portable gitconfig must not contain identity or signing keys" >&2
+                exit 1
+              fi
+
+              # Verify Atuin is strictly local-only (never points to personal vault)
+              grep -Fq 'auto_sync = false' "$XDG_CONFIG_HOME/atuin/config.toml"
+              if grep -Fq 'vault.tail04b7a1.ts.net' "$XDG_CONFIG_HOME/atuin/config.toml"; then
+                echo "Portable atuin config must not reference personal vault sync" >&2
+                exit 1
+              fi
+
+              # Verify all Catppuccin configs exist and contain zero /nix/store references
+              for cfg in \
+                "$XDG_CONFIG_HOME/kitty/kitty.conf" \
+                "$XDG_CONFIG_HOME/bat/config" \
+                "$XDG_CONFIG_HOME/bat/themes/Catppuccin Mocha.tmTheme" \
+                "$XDG_CONFIG_HOME/btop/btop.conf" \
+                "$XDG_CONFIG_HOME/btop/themes/catppuccin_mocha.theme" \
+                "$XDG_CONFIG_HOME/yazi/theme.toml" \
+                "$XDG_CONFIG_HOME/lazygit/config.yml" \
+                "$XDG_CONFIG_HOME/hsiq-dev/gitconfig" \
+                "$XDG_CONFIG_HOME/hsiq-dev/gitignore"; do
+                test -f "$cfg"
+                if grep -Fq '/nix/store' "$cfg"; then
+                  echo "Unexpected /nix/store reference in $cfg" >&2
+                  exit 1
+                fi
+              done
+
+              status_out="$(dev-env-setup --status)"
+              printf '%s\n' "$status_out" | grep -q 'git include:      active'
               touch $out
             '';
 
@@ -331,6 +474,8 @@
             phonePkg = findPkg "phone" hmPackages;
             notePkg = findPkg "note" hmPackages;
             kdeconnectSyncPkg = findPkg "kdeconnect-sync-peers" hmPackages;
+            tmuxSessionizerPkg = findPkg "tmux-sessionizer-bundle" hmPackages;
+            kittySyncPkg = findPkg "kitty-sync-config" hmPackages;
           in
           pkgs.runCommand "check-cli-scripts"
             {
@@ -344,6 +489,8 @@
                 phonePkg
                 notePkg
                 kdeconnectSyncPkg
+                tmuxSessionizerPkg
+                kittySyncPkg
               ];
             }
             ''
@@ -366,6 +513,10 @@
               note --help | grep -q 'sync-pair'
               note --help | grep -q 'sync-status'
               kdeconnect-sync-peers --help | grep -q 'Tailscale'
+              tmux-sessionizer --help | grep -q -- '--agy'
+              ts --help | grep -q -- '--list-projects'
+              ta --help | grep -q -- '--list-agy'
+              kitty-sync-config --help | grep -q -- '--install'
               touch $out
             '';
 
@@ -603,13 +754,52 @@
 
       packages = forAllSystems (
         sys:
-        {
-          nixvim = inputs.nixvim.legacyPackages.${sys}.makeNixvimWithModule {
+        let
+          sysPkgs = import nixpkgs { system = sys; };
+          nixvimPkg = inputs.nixvim.legacyPackages.${sys}.makeNixvimWithModule {
             module = [
               { nixpkgs.source = nixpkgs; }
               nixvimConfig
             ];
           };
+          tmuxPkg =
+            (import ./home-manager/tmux/config.nix {
+              pkgs = sysPkgs;
+              inherit (nixpkgs) lib;
+            }).package;
+          kittyShared = import ./home-manager/kitty/config.nix {
+            pkgs = sysPkgs;
+            inherit (nixpkgs) lib;
+          };
+          shellShared = import ./home-manager/shell/config.nix {
+            pkgs = sysPkgs;
+            inherit (nixpkgs) lib;
+          };
+          gitShared = import ./home-manager/git/config.nix {
+            pkgs = sysPkgs;
+            inherit (nixpkgs) lib;
+          };
+          devEnvSetup = import ./home-manager/dev-env {
+            pkgs = sysPkgs;
+            inherit shellShared gitShared kittyShared;
+          };
+          devEnvPkg = sysPkgs.buildEnv {
+            name = "hsiq-dev-env";
+            paths = [
+              nixvimPkg
+              tmuxPkg
+              kittyShared.package
+              shellShared.package
+              devEnvSetup
+            ];
+          };
+        in
+        {
+          nixvim = nixvimPkg;
+          tmux = tmuxPkg;
+          kitty = kittyShared.package;
+          shell = shellShared.package;
+          dev-env = devEnvPkg;
         }
         // nixpkgs.lib.optionalAttrs (sys == system) {
           installer-iso = (mkHost [ ./hosts/installer ]).config.system.build.isoImage;
