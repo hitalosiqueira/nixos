@@ -123,6 +123,7 @@
     }
     (import ./autocmds.nix)
     (import ./completions.nix)
+    (import ./elixir.nix { inherit pkgs; })
     (import ./keymaps.nix)
     (import ./lsp.nix)
     (import ./obsidian.nix { inherit pkgs; })
