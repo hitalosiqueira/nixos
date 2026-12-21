@@ -18,6 +18,7 @@ in
     ../../modules/miniflux.nix
     ../../modules/linkding.nix
     ../../modules/adguardhome.nix
+    ../../modules/bitron-gate.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -69,12 +70,20 @@ in
   # Scheduled daily & weekly ntfy.sh house chore reminders read from /var/lib/syncthing/notes.
   services.choreReminders.enable = true;
 
-  # Self-hosted Tailscale-only services behind Caddy HTTPS (ports 8443-8447).
+  # Self-hosted Tailscale-only services behind Caddy HTTPS (ports 8443-8448).
   services.vaultNtfy.enable = true;
   services.vaultAtuin.enable = true;
   services.vaultMiniflux.enable = true;
   services.vaultLinkding.enable = true;
   services.vaultAdguard.enable = true;
+
+  # Bitron video intercom ESPHome gateway (https://vault.tail04b7a1.ts.net:8448).
+  # Set enable = true after flashing ~/Projects/bitron-gate, reserving a static LAN IP,
+  # and adding bitron/api_token + bitron/esphome_psk to secrets/vault.yaml.
+  services.vaultBitronGate = {
+    enable = false;
+    espHost = "192.168.1.50";
+  };
 
   system.stateVersion = "26.05";
 }

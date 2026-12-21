@@ -21,9 +21,9 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - **Ephemeral Anonymous VMs (`anon-vm`)**: Opt-in RAM-only (`tmpfs` root) NixOS QEMU/KVM VM (`workstation.anonVm.enable`, enabled on `hsiq`) mounting an isolated, read-only zstd SquashFS store image (never exposing the host `/nix/store`), enforcing Tor on all guest TCP/DNS via fail-closed `nftables` (blocking clearnet, UDP, IPv6, RFC1918, and Tailscale), with an unprivileged `anon` user, minimal `labwc` + Tor Browser GUI, `--headless` serial CLI mode, `--offline` hardware airgap (`-nic none`), and opt-in `--share`/`--share-rw` directory mounting.
 - **Self-Hosted Tailscale Services (`vault`)**:
   - **Vaultwarden** (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served at `https://vault.tail04b7a1.ts.net` (`:443`) via Caddy with security headers.
-  - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL), and **AdGuard Home DNS adblocker** (`modules/adguardhome.nix`, strictly declarative `mutableSettings = false`, Cloudflare + Quad9 DoT upstreams, AdGuard DNS + HaGeZi Multi PRO blocklists, LAN + Tailscale DNS on `:53`, Tailscale-only Web UI `https://vault.tail04b7a1.ts.net:8447` → `127.0.0.1:3000`).
+  - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL), **AdGuard Home DNS adblocker** (`modules/adguardhome.nix`, strictly declarative `mutableSettings = false`, Cloudflare + Quad9 DoT upstreams, AdGuard DNS + HaGeZi Multi PRO blocklists, LAN + Tailscale DNS on `:53`, Tailscale-only Web UI `https://vault.tail04b7a1.ts.net:8447` → `127.0.0.1:3000`), and opt-in **Bitron gate intercom gateway** (`modules/bitron-gate.nix`, `https://vault.tail04b7a1.ts.net:8448` → `127.0.0.1:8090`, Noise-encrypted ESPHome Native API bridge with Bearer auth, cooldown, Ring-to-Open arming, and `ntfy` ring alerts).
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
-  - Firewall allows HTTPS (`443`, `8443–8447`), key-only SSH (`22`), and Syncthing (`22000`) on `tailscale0` only, plus DNS (`53/tcp+udp`) for LAN and Tailscale clients.
+  - Firewall allows HTTPS (`443`, `8443–8448` when enabled), key-only SSH (`22`), and Syncthing (`22000`) on `tailscale0` only, plus DNS (`53/tcp+udp`) for LAN and Tailscale clients.
   - Always-on Tailscale-only Syncthing peer (`modules/syncthing-vault.nix`, localhost-only GUI `127.0.0.1:8384`, declaratively locked down with relays/global & local discovery/NAT/usage reporting disabled, systemd-hardened) so `hsiq`, Steam Deck, and Pixel can sync asynchronously.
   - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) covering `/var/backup/vaultwarden`, daily `zstd`-compressed PostgreSQL dumps (`/var/backup/postgresql` for Atuin, Miniflux, and Linkding), `/var/lib/linkding`, and `/var/lib/ntfy-sh`, with automated integrity checks (`--read-data-subset=10%`) and monthly automated `restic-vaultwarden-verify` restore-drill timer (with SQLite `PRAGMA integrity_check` and push failure alerts) managed via `sops-nix` (`modules/vault-backup.nix`).
   - Push failure alerts when `vaultwarden`, `caddy`, `postgresql`, `postgresqlBackup`, `ntfy-sh`, `atuin`, `miniflux`, `linkding`, `adguardhome`, `syncthing`, `chore-reminders-*`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
@@ -75,6 +75,8 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── modules/
 │   ├── adguardhome.nix             # Opt-in declarative AdGuard Home DNS adblocker (LAN + Tailscale :53, Tailscale-only Caddy UI :8447)
 │   ├── atuin-server.nix            # Opt-in Tailscale-only Atuin shell history sync server behind Caddy (`:8444`, PostgreSQL)
+│   ├── bitron-gate.nix             # Opt-in Tailscale-only Bitron intercom ESPHome gateway behind Caddy (`:8448`, Noise API + Bearer auth + Ring-to-Open)
+│   ├── bitron-gate/                # Async Python gateway daemon (`server.py`) and `pytest` suite (`test_server.py`)
 │   ├── chore-reminders.nix         # Opt-in sandboxed daily & weekly ntfy.sh house chore reminders read from synced Obsidian vault (`vault`)
 │   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, nftables, sysctl hardening, DNS-over-TLS, nvd diff, Avahi, Tailscale
 │   ├── linkding.nix                # Opt-in Tailscale-only Linkding bookmark manager behind Caddy (`:8446`, PostgreSQL)
@@ -210,12 +212,14 @@ All `vault` services are served over Tailscale HTTPS via Caddy (`tailscale0` onl
 | Atuin sync | `https://vault.tail04b7a1.ts.net:8444` | Temporarily set `services.vaultAtuin.openRegistration = true`, run `atuin register` + `atuin sync` on `hsiq`, then set back to `false` |
 | Miniflux (RSS) | `https://vault.tail04b7a1.ts.net:8445` | `ssh -t vault 'sudo miniflux-manage -create-admin'` |
 | Linkding (bookmarks) | `https://vault.tail04b7a1.ts.net:8446` | `ssh -t vault 'sudo linkding-manage createsuperuser'` |
+| AdGuard Home (DNS UI) | `https://vault.tail04b7a1.ts.net:8447` | Declarative (`mutableSettings = false`); point router DHCP DNS & Tailscale Global Nameserver to `vault` |
+| Bitron Gate API (opt-in) | `https://vault.tail04b7a1.ts.net:8448` | Flash `~/Projects/bitron-gate`, add `bitron/api_token` & `bitron/esphome_psk` to `secrets/vault.yaml`, set `services.vaultBitronGate.enable = true`, and `deploy-vault` |
 
 ### Format & Run Checks
 
 ```bash
 nix fmt
-nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, skills, plasma-shortcuts, nixvim-smoke, cli-scripts, templates, deploy-rs
+nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, skills, bitron-gate-tests, plasma-shortcuts, nixvim-smoke, cli-scripts, templates, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-test

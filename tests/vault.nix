@@ -19,6 +19,7 @@ pkgs.testers.runNixOSTest {
         ../modules/miniflux.nix
         ../modules/linkding.nix
         ../modules/adguardhome.nix
+        ../modules/bitron-gate.nix
       ];
 
       virtualisation.memorySize = 2048;
@@ -56,6 +57,16 @@ pkgs.testers.runNixOSTest {
       services.vaultMiniflux.enable = true;
       services.vaultLinkding.enable = true;
       services.vaultAdguard.enable = true;
+      services.vaultBitronGate = {
+        enable = true;
+        espHost = "127.0.0.1";
+        espPort = 6053;
+        apiTokenFile = toString (pkgs.writeText "test-bitron-token" "vm-test-bearer-token");
+        esphomePskFile = toString (
+          pkgs.writeText "test-bitron-psk" "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+        );
+        ntfyUrlFile = toString (pkgs.writeText "test-bitron-ntfy-url" "http://127.0.0.1:18080/bitron-test");
+      };
 
       environment.systemPackages = [
         pkgs.caddy
@@ -128,7 +139,7 @@ pkgs.testers.runNixOSTest {
     assert "22" in ts_blob, f"Expected Tailscale SSH port 22 in nftables rules:\n{fw}"
     assert "443" in ts_blob, f"Expected Tailscale HTTPS port 443 in nftables rules:\n{fw}"
     assert "22000" in ts_blob, f"Expected Tailscale Syncthing port 22000 in nftables rules:\n{fw}"
-    for port in ["8443", "8444", "8445", "8446", "8447"]:
+    for port in ["8443", "8444", "8445", "8446", "8447", "8448"]:
         assert port in ts_blob, f"Expected Tailscale service port {port} in nftables rules:\n{fw}"
     assert any("tcp dport" in line and "53" in line and "accept" in line for line in fw.splitlines()), f"Expected TCP DNS port 53 in nftables rules:\n{fw}"
     assert any("udp dport" in line and "53" in line and "accept" in line for line in fw.splitlines()), f"Expected UDP DNS port 53 in nftables rules:\n{fw}"
@@ -148,6 +159,7 @@ pkgs.testers.runNixOSTest {
         ("miniflux.service", 8080, "http://127.0.0.1:8080/healthcheck"),
         ("linkding.service", 9090, "http://127.0.0.1:9090/health"),
         ("adguardhome.service", 3000, "http://127.0.0.1:3000/"),
+        ("bitron-gate.service", 8090, "http://127.0.0.1:8090/healthz"),
     ]:
         vault.wait_for_unit(unit)
         vault.wait_for_open_port(port)
@@ -162,6 +174,23 @@ pkgs.testers.runNixOSTest {
     dns_tcp = vault.succeed("ss -tlnH 'sport = :53'")
     assert ":53" in dns_udp, f"Expected AdGuard Home listening on UDP :53, got: {dns_udp}"
     assert ":53" in dns_tcp, f"Expected AdGuard Home listening on TCP :53, got: {dns_tcp}"
+
+    # 4d. bitron-gate systemd hardening, Bearer auth enforcement, arm/disarm state, and offline 503 handling
+    bg_unit = vault.succeed("systemctl show bitron-gate.service -p DynamicUser -p ProtectSystem -p NoNewPrivileges")
+    assert "DynamicUser=yes" in bg_unit, bg_unit
+    assert "ProtectSystem=strict" in bg_unit, bg_unit
+    assert "NoNewPrivileges=yes" in bg_unit, bg_unit
+    assert vault.succeed("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/v1/status").strip() == "401"
+    bg_hdr = "Authorization: " + "Bearer vm-test-bearer-token"
+    bg_status = vault.succeed(f"curl -fsS -H '{bg_hdr}' http://127.0.0.1:8090/api/v1/status")
+    assert '"esp_connected": false' in bg_status, bg_status
+    assert '"armed": false' in bg_status, bg_status
+    bg_arm = vault.succeed(f"curl -fsS -X POST -H '{bg_hdr}' -H 'Content-Type: application/json' -d '{{\"ttl_seconds\": 120}}' http://127.0.0.1:8090/api/v1/arm")
+    assert '"armed": true' in bg_arm, bg_arm
+    assert '"mode": "pickup_unlock"' in bg_arm, bg_arm
+    bg_disarm = vault.succeed(f"curl -fsS -X POST -H '{bg_hdr}' http://127.0.0.1:8090/api/v1/disarm")
+    assert '"armed": false' in bg_disarm, bg_disarm
+    assert vault.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X POST -H '{bg_hdr}' http://127.0.0.1:8090/api/v1/unlock").strip() == "503"
 
     # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2 + exit-node forwarding)
     assert vault.succeed("sysctl -n net.ipv4.tcp_syncookies").strip() == "1"
@@ -255,7 +284,7 @@ pkgs.testers.runNixOSTest {
     assert '"title": "vault: weekly heartbeat"' in hb_ok, hb_ok
     assert '"priority": "low"' in hb_ok, hb_ok
     assert "Latest backup:" in hb_ok, hb_ok
-    for svc in ["postgresql: active", "ntfy-sh: active", "atuin: active", "miniflux: active", "linkding: active", "adguardhome: active"]:
+    for svc in ["postgresql: active", "ntfy-sh: active", "atuin: active", "miniflux: active", "linkding: active", "adguardhome: active", "bitron-gate: active"]:
         assert svc in hb_ok, f"Expected {svc} in heartbeat body: {hb_ok}"
 
     vault.succeed("systemctl stop vaultwarden.service")

@@ -26,7 +26,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
 | `Ctrl + R` / `Up` | Search Atuin shell history (encrypted sync to `https://vault.tail04b7a1.ts.net:8444`; space-prefixed & secret commands are omitted) |
 | `agy` | Google Antigravity CLI (context: `AGENTS.md` + `~/.gemini/config/GEMINI.md`; global skills: `learn-anything`, `commit-message`, `vault-projects`; workspace: `declarative-nixos`) |
-| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS, skills & `plasma-shortcuts` checks, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
+| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS, skills, `bitron-gate-tests` & `plasma-shortcuts` checks, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
 
 ## KDE Plasma 6 (`hsiq`)
 
@@ -96,7 +96,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
 | Noise-canceling microphone (PipeWire RNNoise) | Select **Noise Canceling Microphone** in KDE Plasma Audio Settings or browser/call apps (0% idle CPU) |
-| Access self-hosted `vault` services (Tailscale only) | Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446`, AdGuard Home `:8447` on `https://vault.tail04b7a1.ts.net` |
+| Access self-hosted `vault` services (Tailscale only) | Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446`, AdGuard Home `:8447`, Bitron Gate API `:8448` (opt-in) on `https://vault.tail04b7a1.ts.net` |
+| Trigger Bitron Gate API (`:8448`, Bearer auth) | `curl -H "Authorization: Bearer $TOKEN" https://vault.tail04b7a1.ts.net:8448/api/v1/status` / `POST /api/v1/unlock` / `POST /api/v1/arm` / `POST /api/v1/disarm` |
 | Bootstrap `vault` Miniflux / Linkding / Atuin accounts | `ssh -t vault 'sudo miniflux-manage -create-admin'` / `ssh -t vault 'sudo linkding-manage createsuperuser'` / `atuin register && atuin sync` |
 | Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`kdeconnect-sync-peers` auto-registers Tailscale peer IPs; add `100.69.146.0` on Android for bidirectional wake) |
 | Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |

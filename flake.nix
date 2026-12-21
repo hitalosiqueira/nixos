@@ -479,6 +479,29 @@
               touch $out
             '';
 
+        bitron-gate-tests =
+          let
+            testPython = pkgs.python3.withPackages (ps: [
+              ps.aioesphomeapi
+              ps.aiohttp
+              ps.pytest
+              ps.pytest-aiohttp
+              ps.pytest-asyncio
+            ]);
+          in
+          pkgs.runCommand "check-bitron-gate-tests"
+            {
+              nativeBuildInputs = [
+                testPython
+                pkgs.ruff
+              ];
+            }
+            ''
+              ruff check ${./modules/bitron-gate}
+              PYTHONPATH=${./modules/bitron-gate} pytest -q -o cache_dir=/tmp/pytest-cache ${./modules/bitron-gate/test_server.py}
+              touch $out
+            '';
+
         plasma-shortcuts =
           let
             plasmaCfg =
