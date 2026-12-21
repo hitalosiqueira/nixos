@@ -126,7 +126,8 @@ let
       echo "Installed self-contained kitty config to $target_file"
 
       if [[ "$(uname -s)" == "Darwin" ]]; then
-        if ! ls "$HOME/Library/Fonts/"*JetBrainsMono* /Library/Fonts/*JetBrainsMono* >/dev/null 2>&1; then
+        if ! compgen -G "$HOME/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1 \
+          && ! compgen -G "/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1; then
           echo "Tip: install JetBrainsMono Nerd Font on macOS with:"
           echo "  brew install --cask font-jetbrains-mono-nerd-font"
         fi

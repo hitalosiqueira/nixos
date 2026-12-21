@@ -412,13 +412,15 @@ show_status() {
   fi
 
   if [[ "$(uname -s)" == "Darwin" ]]; then
-    if ls "$HOME/Library/Fonts/"*JetBrainsMono* /Library/Fonts/*JetBrainsMono* >/dev/null 2>&1; then
+    if compgen -G "$HOME/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1 \
+      || compgen -G "/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1; then
       log "  font:             JetBrainsMono Nerd Font installed"
     else
       log "  font:             missing (run: dev-env-setup --install-fonts)"
     fi
 
-    if [[ -d "/Applications/Kitty.app" || -d "$HOME/Applications/Kitty.app" ]]; then
+    if [[ -d "/Applications/kitty.app" || -d "/Applications/Kitty.app" \
+       || -d "$HOME/Applications/kitty.app" || -d "$HOME/Applications/Kitty.app" ]]; then
       log "  kitty.app:        present"
     elif command -v kitty >/dev/null 2>&1; then
       log "  kitty.app:        not found (using Nix kitty binary; optional: brew install --cask kitty)"
