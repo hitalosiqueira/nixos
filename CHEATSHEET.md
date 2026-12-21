@@ -23,6 +23,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `lazygit` / `lazydocker` | Launch Catppuccin Mocha Git TUI (`delta` pager) / container TUI (rootless Podman via `DOCKER_HOST`) |
 | `xh` / `doggo` / `mtr` / `ffmpeg` | Modern HTTP client, DNS lookup, network traceroute, and media CLI tools |
 | `mpv` / `gamemoderun <cmd>` | Wayland hardware-accelerated video player (`uosc`, `thumbfast`, `mpris`) / GameMode performance wrapper |
+| `simulide` / `kicad` / `fritzing` / `arduino-cli` | Electronics & microcontroller simulation (`simulide`), schematic/SPICE (`kicad-small` + `ngspice`), breadboard layout (`fritzing`), and Arduino CLI compiler |
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
 | `Ctrl + R` / `Up` | Search Atuin shell history (encrypted sync to `https://vault.tail04b7a1.ts.net:8444`; space-prefixed & secret commands are omitted) |
 | `agy` | Google Antigravity CLI (context: `AGENTS.md` + `~/.gemini/config/GEMINI.md`; global skills: `learn-anything`, `commit-message`, `vault-projects`; workspace: `declarative-nixos`) |

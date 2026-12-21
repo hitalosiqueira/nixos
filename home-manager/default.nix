@@ -24,6 +24,7 @@ in
     ./phone.nix
     ./kdeconnect.nix
     ./obsidian.nix
+    ./electronics.nix
   ];
 
   home.username = identity.username;
@@ -64,6 +65,7 @@ in
   };
 
   myNixvim.enable = true;
+  electronics.enable = true;
 
   kdeconnect = {
     enable = true;
