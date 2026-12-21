@@ -372,9 +372,12 @@
               TMUX="$TMUX_SOCK,0,0" tmux-sessionizer --status-badge | grep -q 'agy:1'
               tmux -L smoke-test kill-server
 
+              # Verify kitty wrapper passes through --version and +subcommands without injecting --config
+              kitty --version | grep -q 'kitty'
+
               # Verify self-contained kitty config export (no /nix/store references)
               kitty_out="$(kitty-sync-config --print)"
-              printf '%s\n' "$kitty_out" | grep -q 'JetBrainsMono Nerd Font'
+              printf '%s\n' "$kitty_out" | grep -q 'JetBrainsMono Nerd Font Mono'
               printf '%s\n' "$kitty_out" | grep -q 'macos_option_as_alt yes'
               printf '%s\n' "$kitty_out" | grep -qi '#1e1e2e'
               if printf '%s\n' "$kitty_out" | grep -q '/nix/store'; then

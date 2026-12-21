@@ -4,7 +4,7 @@ let
   themePath = "${pkgs.kitty-themes}/share/kitty-themes/themes/${themeFile}.conf";
 
   font = {
-    name = "JetBrainsMono Nerd Font";
+    name = "JetBrainsMono Nerd Font Mono";
     size = 14;
   };
 
@@ -126,10 +126,10 @@ let
       echo "Installed self-contained kitty config to $target_file"
 
       if [[ "$(uname -s)" == "Darwin" ]]; then
-        if ! compgen -G "$HOME/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1 \
-          && ! compgen -G "/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1; then
-          echo "Tip: install JetBrainsMono Nerd Font on macOS with:"
-          echo "  brew install --cask font-jetbrains-mono-nerd-font"
+        if ! compgen -G "$HOME/Library/Fonts/*JetBrainsMonoNerdFontMono*" >/dev/null 2>&1 \
+          && ! compgen -G "/Library/Fonts/*JetBrainsMonoNerdFontMono*" >/dev/null 2>&1; then
+          echo "Tip: install JetBrainsMono Nerd Font Mono on macOS with:"
+          echo "  dev-env-setup --install-fonts"
         fi
       fi
     '';
@@ -139,6 +139,14 @@ let
     name = "kitty";
     runtimeInputs = [ pkgs.kitty ];
     text = ''
+      if [[ $# -gt 0 ]]; then
+        case "$1" in
+          +* | -h | --help | -v | --version)
+            exec ${pkgs.kitty}/bin/kitty "$@"
+            ;;
+        esac
+      fi
+
       has_config=0
       for arg in "$@"; do
         case "$arg" in

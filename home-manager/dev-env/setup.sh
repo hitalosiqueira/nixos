@@ -259,14 +259,14 @@ install_fonts() {
   fi
 
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    log "  [dry-run] copy JetBrainsMonoNerdFont-*.ttf -> $dst_dir"
+    log "  [dry-run] copy JetBrainsMonoNerdFontMono-*.ttf -> $dst_dir"
     return 0
   fi
 
   mkdir -p "$dst_dir"
   local copied=0
   local f base
-  for f in "$FONTS_DIR"/JetBrainsMonoNerdFont-*.ttf; do
+  for f in "$FONTS_DIR"/JetBrainsMonoNerdFontMono-*.ttf; do
     [[ -f "$f" ]] || continue
     base="$(basename "$f")"
     if [[ ! -f "$dst_dir/$base" ]] || ! cmp -s "$f" "$dst_dir/$base"; then
@@ -276,12 +276,12 @@ install_fonts() {
   done
 
   if [[ "$copied" -gt 0 ]]; then
-    log "  [write]   installed $copied JetBrainsMono Nerd Font files into $dst_dir"
+    log "  [write]   installed $copied JetBrainsMono Nerd Font Mono files into $dst_dir"
     if [[ "$os" != "Darwin" ]] && command -v fc-cache >/dev/null 2>&1; then
       fc-cache -f "$dst_dir" >/dev/null 2>&1 || true
     fi
   else
-    log "  [ok]      JetBrainsMono Nerd Font already up to date in $dst_dir"
+    log "  [ok]      JetBrainsMono Nerd Font Mono already up to date in $dst_dir"
   fi
 }
 
@@ -412,9 +412,9 @@ show_status() {
   fi
 
   if [[ "$(uname -s)" == "Darwin" ]]; then
-    if compgen -G "$HOME/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1 \
-      || compgen -G "/Library/Fonts/*JetBrainsMono*" >/dev/null 2>&1; then
-      log "  font:             JetBrainsMono Nerd Font installed"
+    if compgen -G "$HOME/Library/Fonts/*JetBrainsMonoNerdFontMono*" >/dev/null 2>&1 \
+      || compgen -G "/Library/Fonts/*JetBrainsMonoNerdFontMono*" >/dev/null 2>&1; then
+      log "  font:             JetBrainsMono Nerd Font Mono installed"
     else
       log "  font:             missing (run: dev-env-setup --install-fonts)"
     fi
