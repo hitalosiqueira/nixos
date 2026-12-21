@@ -24,6 +24,7 @@ let
   ++ lib.optional config.services.atuin.enable "atuin"
   ++ lib.optional config.services.miniflux.enable "miniflux"
   ++ lib.optional config.services.linkding.enable "linkding"
+  ++ lib.optional config.services.adguardhome.enable "adguardhome"
   ++ lib.optional config.services.syncthing.enable "syncthing"
   ++ lib.optional cfg.smartd.enable "smartd";
 
@@ -213,6 +214,7 @@ in
           "linkding"
           "linkding-background-tasks"
         ]
+        ++ lib.optional config.services.adguardhome.enable "adguardhome"
         ++ lib.optional config.services.syncthing.enable "syncthing"
         ++ lib.optional (choreEnabled && choreDaily != null) "chore-reminders-daily"
         ++ lib.optional (choreEnabled && choreWeekly != null) "chore-reminders-weekly"

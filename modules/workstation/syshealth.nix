@@ -174,7 +174,7 @@ let
             echo "Kernel:  OK ($(uname -r))"
           fi
           echo "Disk /:  $(df -h / --output=used,size,pcent | tail -n 1 | tr -s " ")"
-          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding smartd; do
+          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding adguardhome smartd; do
             if systemctl cat "$svc.service" >/dev/null 2>&1; then
               printf "%-16s %s\n" "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
             fi

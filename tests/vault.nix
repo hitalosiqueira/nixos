@@ -18,6 +18,7 @@ pkgs.testers.runNixOSTest {
         ../modules/atuin-server.nix
         ../modules/miniflux.nix
         ../modules/linkding.nix
+        ../modules/adguardhome.nix
       ];
 
       virtualisation.memorySize = 2048;
@@ -54,6 +55,7 @@ pkgs.testers.runNixOSTest {
       services.vaultAtuin.enable = true;
       services.vaultMiniflux.enable = true;
       services.vaultLinkding.enable = true;
+      services.vaultAdguard.enable = true;
 
       environment.systemPackages = [
         pkgs.caddy
@@ -102,10 +104,11 @@ pkgs.testers.runNixOSTest {
         assert header in caddy_conf, f"Missing security header {header} in Caddyfile"
     vault.succeed("caddy validate --config /etc/caddy/caddy_config --adapter caddyfile")
 
-    # 3b. systemd-resolved is active with DNS-over-TLS and Avahi-safe MulticastDNS=false
+    # 3b. systemd-resolved is active with DNS-over-TLS, DNSStubListener=no (for AdGuard Home), and MulticastDNS=false
     vault.wait_for_unit("systemd-resolved.service")
     resolved_conf = vault.succeed("cat /etc/systemd/resolved.conf")
     assert "DNSOverTLS=opportunistic" in resolved_conf, resolved_conf
+    assert "DNSStubListener=no" in resolved_conf, resolved_conf
     assert "MulticastDNS=false" in resolved_conf, resolved_conf
 
     # 4. Hardened SSH, Avahi disabled & Tailscale-only firewall rules
@@ -125,8 +128,10 @@ pkgs.testers.runNixOSTest {
     assert "22" in ts_blob, f"Expected Tailscale SSH port 22 in nftables rules:\n{fw}"
     assert "443" in ts_blob, f"Expected Tailscale HTTPS port 443 in nftables rules:\n{fw}"
     assert "22000" in ts_blob, f"Expected Tailscale Syncthing port 22000 in nftables rules:\n{fw}"
-    for port in ["8443", "8444", "8445", "8446"]:
+    for port in ["8443", "8444", "8445", "8446", "8447"]:
         assert port in ts_blob, f"Expected Tailscale service port {port} in nftables rules:\n{fw}"
+    assert any("tcp dport" in line and "53" in line and "accept" in line for line in fw.splitlines()), f"Expected TCP DNS port 53 in nftables rules:\n{fw}"
+    assert any("udp dport" in line and "53" in line and "accept" in line for line in fw.splitlines()), f"Expected UDP DNS port 53 in nftables rules:\n{fw}"
 
     # 4b. Syncthing is active with localhost-only GUI
     vault.wait_for_unit("syncthing.service")
@@ -135,13 +140,14 @@ pkgs.testers.runNixOSTest {
     assert "127.0.0.1:8384" in st_listen, st_listen
     assert "0.0.0.0:8384" not in st_listen, st_listen
 
-    # 4c. Self-hosted services (ntfy, Atuin, Miniflux, Linkding) bind localhost-only and pass health checks
+    # 4c. Self-hosted services (ntfy, Atuin, Miniflux, Linkding, AdGuard Home) bind localhost-only UI and pass health checks
     vault.wait_for_unit("postgresql.service")
     for unit, port, health_url in [
         ("ntfy-sh.service", 2586, "http://127.0.0.1:2586/v1/health"),
         ("atuin.service", 8888, "http://127.0.0.1:8888/healthz"),
         ("miniflux.service", 8080, "http://127.0.0.1:8080/healthcheck"),
         ("linkding.service", 9090, "http://127.0.0.1:9090/health"),
+        ("adguardhome.service", 3000, "http://127.0.0.1:3000/"),
     ]:
         vault.wait_for_unit(unit)
         vault.wait_for_open_port(port)
@@ -152,6 +158,10 @@ pkgs.testers.runNixOSTest {
         on_fail = vault.succeed(f"systemctl show {unit} -p OnFailure --value").strip()
         assert "notify-failure@" in on_fail, f"Expected OnFailure on {unit}, got: {on_fail}"
     vault.succeed("miniflux-manage -flush-sessions")
+    dns_udp = vault.succeed("ss -ulnH 'sport = :53'")
+    dns_tcp = vault.succeed("ss -tlnH 'sport = :53'")
+    assert ":53" in dns_udp, f"Expected AdGuard Home listening on UDP :53, got: {dns_udp}"
+    assert ":53" in dns_tcp, f"Expected AdGuard Home listening on TCP :53, got: {dns_tcp}"
 
     # 5. Kernel & network sysctl hardening (Tailscale-safe rp_filter=2 + exit-node forwarding)
     assert vault.succeed("sysctl -n net.ipv4.tcp_syncookies").strip() == "1"
@@ -245,7 +255,7 @@ pkgs.testers.runNixOSTest {
     assert '"title": "vault: weekly heartbeat"' in hb_ok, hb_ok
     assert '"priority": "low"' in hb_ok, hb_ok
     assert "Latest backup:" in hb_ok, hb_ok
-    for svc in ["postgresql: active", "ntfy-sh: active", "atuin: active", "miniflux: active", "linkding: active"]:
+    for svc in ["postgresql: active", "ntfy-sh: active", "atuin: active", "miniflux: active", "linkding: active", "adguardhome: active"]:
         assert svc in hb_ok, f"Expected {svc} in heartbeat body: {hb_ok}"
 
     vault.succeed("systemctl stop vaultwarden.service")

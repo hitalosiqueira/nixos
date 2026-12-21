@@ -661,6 +661,20 @@ in
       };
     };
 
+    tiling = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable clean built-in KWin quick tiling and default 50/50 custom tile layout.";
+      };
+
+      padding = lib.mkOption {
+        type = lib.types.ints.unsigned;
+        default = 4;
+        description = "Tile padding in pixels for KWin custom tile layouts.";
+      };
+    };
+
     workspaceRules = lib.mkOption {
       type = lib.types.listOf (
         lib.types.submodule {
@@ -673,6 +687,15 @@ in
             windowClass = lib.mkOption {
               type = lib.types.str;
               description = "Window class (WM_CLASS / Wayland app_id) to match.";
+            };
+            matchType = lib.mkOption {
+              type = lib.types.enum [
+                "exact"
+                "substring"
+                "regex"
+              ];
+              default = "exact";
+              description = "How KWin matches windowClass (exact, substring, or regex).";
             };
             workspace = lib.mkOption {
               type = lib.types.ints.between 0 9;
@@ -725,10 +748,49 @@ in
       ''
     );
 
+    home.activation.normalizeKwinTiling = lib.mkIf cfg.tiling.enable (
+      lib.hm.dag.entryAfter [ "configure-plasma" ] ''
+        kwinrc="${config.xdg.configHome}/kwinrc"
+        if [ -f "$kwinrc" ]; then
+          run ${pkgs.python3}/bin/python3 - "$kwinrc" "${toString cfg.tiling.padding}" <<'EOF'
+        import pathlib, re, sys
+
+        path = pathlib.Path(sys.argv[1])
+        padding = sys.argv[2]
+        stock_layout = '{"layoutDirection":"horizontal","tiles":[{"width":0.25},{"width":0.5},{"width":0.25}]}'
+        clean_layout = '{"layoutDirection":"horizontal","tiles":[{"width":0.5},{"width":0.5}]}'
+
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+        out = []
+        in_tiling = False
+        changed = False
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                in_tiling = bool(re.match(r"^\[Tiling\]\[[^\]]+\]\[[^\]]+\]$", stripped))
+                out.append(line)
+                continue
+            if in_tiling and stripped == f"tiles={stock_layout}":
+                out.append(f"tiles={clean_layout}\n")
+                changed = True
+            elif in_tiling and stripped.startswith("padding=") and stripped != f"padding={padding}":
+                out.append(f"padding={padding}\n")
+                changed = True
+            else:
+                out.append(line)
+
+        if changed:
+            path.write_text("".join(out), encoding="utf-8")
+        EOF
+        fi
+      ''
+    );
+
     home.activation.refreshPlasmaSycoca =
       lib.hm.dag.entryAfter
         [
           "configure-plasma"
+          "normalizeKwinTiling"
           "installPackages"
         ]
         ''
@@ -804,6 +866,15 @@ in
         "powerProfile" = "";
       };
 
+      shortcuts.powerdevil = {
+        "powerProfile" = "";
+      };
+
+      shortcuts."KDE Keyboard Layout Switcher" = {
+        "Switch to Next Keyboard Layout" = "";
+        "Switch to Last-Used Keyboard Layout" = "";
+      };
+
       shortcuts.kwin = desktopShortcuts // {
         "Window Close" = "Meta+Q";
 
@@ -818,7 +889,8 @@ in
         "Window Quick Tile Left" = "Meta+Shift+H";
         "Window Quick Tile Right" = "Meta+Shift+L";
         "Window Quick Tile Top" = "Meta+Shift+K";
-        "Window Quick Tile Down" = "Meta+Shift+J";
+        "Window Quick Tile Bottom" = "Meta+Shift+J";
+        "Window Quick Tile Down" = "";
         "Window Maximize" = "Meta+Shift+F";
         "Window Fullscreen" = "Meta+F";
 
@@ -843,6 +915,7 @@ in
         "Window to Previous Screen" = "";
 
         "Show Desktop" = "";
+        "view_actual_size" = "";
         "Move Window Left" = "";
         "Move Window Right" = "";
         "Move Window Up" = "";
@@ -850,6 +923,8 @@ in
       };
       shortcuts.plasmashell = taskManagerUnbinds // {
         "show-on-mouse-pos" = "";
+        "manage activities" = "";
+        "activate application launcher" = "";
       };
       shortcuts."services/org.kde.krunner.desktop" = {
         "_launch" = [ ];
@@ -920,7 +995,7 @@ in
         match = {
           window-class = {
             value = rule.windowClass;
-            type = "exact";
+            type = rule.matchType;
             match-whole = false;
           };
           window-types = [ "normal" ];
@@ -933,12 +1008,26 @@ in
         };
       }) cfg.workspaceRules;
 
+      configFile.kwinrulesrc = lib.mkIf (cfg.workspaceRules != [ ]) {
+        General = {
+          Order = lib.concatStringsSep "," (map toString (lib.range 1 (builtins.length cfg.workspaceRules)));
+        };
+      };
+
       configFile.kwinrc = {
+        ModifierOnlyShortcuts = {
+          Meta = "";
+        };
         Windows = {
           BorderlessMaximizedWindows = false;
           Placement = "Maximizing";
           SeparateScreenFocus = true;
           ActiveMouseScreen = false;
+          ElectricBorderTiling = cfg.tiling.enable;
+          ElectricBorderMaximize = cfg.tiling.enable;
+          ElectricBorderCornerRatio = 0.25;
+          BorderSnapZone = 10;
+          WindowSnapZone = 10;
         };
         EdgeBarrier = {
           EdgeBarrier = 0;

@@ -478,6 +478,103 @@
               EOF
               touch $out
             '';
+
+        plasma-shortcuts =
+          let
+            plasmaCfg =
+              self.nixosConfigurations.hsiq.config.home-manager.users.${identity.username}.programs.plasma;
+            payload = builtins.toJSON {
+              inherit (plasmaCfg) shortcuts;
+              hotkeys = nixpkgs.lib.mapAttrs (_: v: v.key) plasmaCfg.hotkeys.commands;
+              modifierOnly = plasmaCfg.configFile.kwinrc.ModifierOnlyShortcuts or { };
+            };
+          in
+          pkgs.runCommand "check-plasma-shortcuts"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              python3 - ${pkgs.writeText "plasma-shortcuts.json" payload} <<'EOF'
+              import json, pathlib, sys
+              from collections import defaultdict
+
+              data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+              shortcuts = data["shortcuts"]
+              hotkeys = data["hotkeys"]
+              modifier_only = data["modifierOnly"]
+
+              def normalize_combo(combo: str) -> str:
+                  parts = [p.strip() for p in combo.split("+") if p.strip()]
+                  if not parts:
+                      return ""
+                  mods = sorted(p.lower() for p in parts[:-1])
+                  key = parts[-1].lower()
+                  return "+".join(mods + [key])
+
+              def to_list(val) -> list[str]:
+                  if val is None:
+                      return []
+                  if isinstance(val, str):
+                      return [val] if val.strip() else []
+                  if isinstance(val, list):
+                      return [v for v in val if isinstance(v, str) and v.strip()]
+                  return []
+
+              bindings = defaultdict(list)
+
+              for component, actions in shortcuts.items():
+                  for action, raw in actions.items():
+                      for combo in to_list(raw):
+                          norm = normalize_combo(combo)
+                          if norm:
+                              bindings[norm].append(f"[{component}] {action} ({combo})")
+
+              for name, combo in hotkeys.items():
+                  for c in to_list(combo):
+                      norm = normalize_combo(c)
+                      if norm:
+                          bindings[norm].append(f"[hotkeys] {name} ({c})")
+
+              conflicts = {k: v for k, v in bindings.items() if len(v) > 1}
+              if conflicts:
+                  lines = ["Conflicting Plasma shortcuts detected:"]
+                  for k, owners in sorted(conflicts.items()):
+                      lines.append(f"  {k}:")
+                      for o in owners:
+                          lines.append(f"    - {o}")
+                  raise SystemExit("\n".join(lines))
+
+              kwin = shortcuts.get("kwin", {})
+              if to_list(kwin.get("Window Quick Tile Down")):
+                  raise SystemExit("kwin: 'Window Quick Tile Down' is invalid; use 'Window Quick Tile Bottom'")
+              if not to_list(kwin.get("Window Quick Tile Bottom")):
+                  raise SystemExit("kwin: 'Window Quick Tile Bottom' must be bound")
+
+              required_unbinds = [
+                  ("KDE Keyboard Layout Switcher", "Switch to Next Keyboard Layout"),
+                  ("KDE Keyboard Layout Switcher", "Switch to Last-Used Keyboard Layout"),
+                  ("kwin", "Show Desktop"),
+                  ("kwin", "view_actual_size"),
+                  ("plasmashell", "show-on-mouse-pos"),
+                  ("plasmashell", "manage activities"),
+                  ("plasmashell", "activate application launcher"),
+                  ("org_kde_powerdevil", "powerProfile"),
+                  ("powerdevil", "powerProfile"),
+              ] + [("plasmashell", f"activate task manager entry {i}") for i in range(1, 11)]
+
+              for comp, act in required_unbinds:
+                  comp_map = shortcuts.get(comp, {})
+                  if act not in comp_map or to_list(comp_map[act]):
+                      raise SystemExit(f"Expected [{comp}] {act!r} to be explicitly unbound")
+
+              meta_tap = modifier_only.get("Meta")
+              if isinstance(meta_tap, dict):
+                  meta_tap = meta_tap.get("value")
+              if meta_tap != "":
+                  raise SystemExit(f"Expected kwinrc.ModifierOnlyShortcuts.Meta to be explicitly empty, got {meta_tap!r}")
+              EOF
+              touch $out
+            '';
       }
       // inputs.deploy-rs.lib.${system}.deployChecks self.deploy;
 

@@ -88,23 +88,27 @@ in
       }
       {
         description = "Brave on workspace 2";
-        windowClass = "brave-browser";
+        windowClass = "^(brave-browser|com\\.brave\\.Browser)$";
+        matchType = "regex";
         workspace = 2;
         autostart = "${pkgs.brave}/share/applications/brave-browser.desktop";
       }
       {
         description = "Kate on workspace 3";
-        windowClass = "org.kde.kate";
+        windowClass = "^(org\\.kde\\.kate|kate)$";
+        matchType = "regex";
         workspace = 3;
       }
       {
         description = "Obsidian on workspace 4";
-        windowClass = "obsidian";
+        windowClass = "^(obsidian|md\\.obsidian\\.Obsidian)$";
+        matchType = "regex";
         workspace = 4;
       }
       {
         description = "Spotify on workspace 0";
-        windowClass = "Spotify";
+        windowClass = "^[Ss]potify$";
+        matchType = "regex";
         workspace = 0;
         apply = "initially";
         autostart = "${pkgs.spotify}/share/applications/spotify.desktop";

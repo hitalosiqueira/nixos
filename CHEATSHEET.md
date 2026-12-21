@@ -26,13 +26,13 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `z <dir>` | Jump to a frecent directory (`zoxide`) |
 | `Ctrl + R` / `Up` | Search Atuin shell history (encrypted sync to `https://vault.tail04b7a1.ts.net:8444`; space-prefixed & secret commands are omitted) |
 | `agy` | Google Antigravity CLI (context: `AGENTS.md` + `~/.gemini/config/GEMINI.md`; global skills: `learn-anything`, `commit-message`, `vault-projects`; workspace: `declarative-nixos`) |
-| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS & skills checks, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
+| `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS, skills & `plasma-shortcuts` checks, NixVim smoke test, CLI script checks, template checks & `deploy-rs` checks |
 
 ## KDE Plasma 6 (`hsiq`)
 
 - **Auto-placed workspaces**: `kitty` (`tmux`) on **1**, `Brave` on **2**, `Kate` on **3** (on demand), `Obsidian` on **4** (on demand), `Spotify` on **10 (`0`)**.
 - **Multi-monitor & wallpapers**: Per-monitor bottom panels (screen-filtered taskbars + minimal `local.workspace.indicator` number badge on primary), docked clamshell lid-close support, automatic SDDM KWin output sync, DDC/CI external monitor brightness, static laptop screen (`eDP-*` stays pinned on Space `0` when an external monitor is active; workspaces `1–9` switch on the external monitor), Night Light (`20:00`–`07:00`, `4000K`), and randomized 30m desktop + lockscreen wallpaper rotation (`plasma-workspace-wallpapers`, `cosmic-wallpapers`, `pop-wallpapers`, `gnome-backgrounds`, plus `~/Pictures/wallpapers`).
-- **Modifier**: `Caps Lock` is remapped to `Ctrl`.
+- **Modifier**: `Caps Lock` is remapped to `Ctrl`; single-tap `Meta` (Kickoff) is disabled in favor of `Meta + D` (Vicinae).
 
 | Shortcut | Action |
 | :--- | :--- |
@@ -43,7 +43,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `Meta + Space` | Desktop Overview |
 | `Meta + Q` | Close window |
 | `Meta + H / J / K / L` | Focus window left / down / up / right |
-| `Meta + Shift + H / J / K / L` | Quick-tile window left / down / up / right |
+| `Meta + Shift + H / J / K / L` | Quick-tile window left / bottom / top / right (repeat perpendicular for quarters) |
+| `Meta + T` | Open KWin custom tile editor (default clean 50/50 layout, 4px padding; `Shift + Drag` to tile) |
 | `Meta + Shift + F` / `Meta + F` | Maximize / Fullscreen window |
 | `Meta + 1..0` | Switch to virtual desktop 1–10 (dual-monitor: `1–9` on external monitor; `0` focuses static `eDP-*`) |
 | `Meta + Shift + 1..0` | Move window to virtual desktop 1–10 (dual-monitor: `0` sends window to static `eDP-*`) |
@@ -95,7 +96,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
 | Noise-canceling microphone (PipeWire RNNoise) | Select **Noise Canceling Microphone** in KDE Plasma Audio Settings or browser/call apps (0% idle CPU) |
-| Access self-hosted `vault` services (Tailscale only) | Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446` on `https://vault.tail04b7a1.ts.net` |
+| Access self-hosted `vault` services (Tailscale only) | Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446`, AdGuard Home `:8447` on `https://vault.tail04b7a1.ts.net` |
 | Bootstrap `vault` Miniflux / Linkding / Atuin accounts | `ssh -t vault 'sudo miniflux-manage -create-admin'` / `ssh -t vault 'sudo linkding-manage createsuperuser'` / `atuin register && atuin sync` |
 | Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`kdeconnect-sync-peers` auto-registers Tailscale peer IPs; add `100.69.146.0` on Android for bidirectional wake) |
 | Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |
