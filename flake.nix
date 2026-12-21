@@ -70,9 +70,9 @@
           specialArgs = { inherit inputs; };
         };
 
-      hostDirs = nixpkgs.lib.filterAttrs (name: type: type == "directory" && name != "installer") (
-        builtins.readDir ./hosts
-      );
+      hostDirs = nixpkgs.lib.filterAttrs (
+        name: type: type == "directory" && name != "installer" && name != "anon-vm"
+      ) (builtins.readDir ./hosts);
     in
     {
       homeModules.nixvim = import ./home-manager/nixvim {
@@ -324,6 +324,7 @@
             syshealthPkg = findPkg "syshealth" hsiqCfg.environment.systemPackages;
             batteryModePkg = findPkg "battery-mode" hsiqCfg.environment.systemPackages;
             usbPkg = findPkg "usb" hsiqCfg.environment.systemPackages;
+            anonVmPkg = findPkg "anon-vm" hsiqCfg.environment.systemPackages;
             hmPackages = hsiqCfg.home-manager.users.${identity.username}.home.packages;
             deckPkg = findPkg "deck" hmPackages;
             displaysPkg = findPkg "displays" hmPackages;
@@ -337,6 +338,7 @@
                 syshealthPkg
                 batteryModePkg
                 usbPkg
+                anonVmPkg
                 deckPkg
                 displaysPkg
                 phonePkg
@@ -350,6 +352,9 @@
               syshealth --help | grep -q -- '--all'
               battery-mode --help | grep -q 'conservation'
               usb --help | grep -q 'blocked'
+              anon-vm --help | grep -q -- '--headless'
+              anon-vm --help | grep -q -- '--offline'
+              anon-vm --help | grep -q -- '--share'
               deck --help | grep -q 'stream'
               deck stream --help | grep -q -- '--no-gamemode'
               displays --help | grep -q 'extend'
@@ -491,6 +496,7 @@
           vault-test = import ./tests/vault.nix { inherit pkgs inputs; };
           workstation-test = import ./tests/workstation.nix { inherit pkgs inputs; };
           workstation-backup-test = import ./tests/workstation-backup.nix { inherit pkgs inputs; };
+          anon-vm-test = import ./tests/anon-vm.nix { inherit pkgs inputs; };
         }
       );
     };

@@ -18,6 +18,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - YubiKey FIDO2 SSH (`ed25519-sk`) and hardware Git commit signing (preferring `~/.ssh/id_ed25519_sk` with software `id_ed25519` fallback), OpenSSH `ssh-agent` (`addKeysToAgent = "4h"`), and GnuPG agent (`pcscd`).
   - Physical port & kernel hardening: automatic session lock via `udev` on YubiKey removal, Thunderbolt device authorization (`boltd`), opt-in `USBGuard` (enabled on `hsiq`: allows boot-time devices, single-interface & multi-TT USB hubs, and YubiKey while blocking newly inserted unknown USB devices, with `usbguard-notifier` desktop popups and the `usb` CLI helper), `security.protectKernelImage`, and `kernel.sysrq = 0`.
   - UEFI Secure Boot (`lanzaboote`, capped at 10 generations, `systemd-boot` editor disabled) with `security.tpm2` userspace support and `nftables` firewall across all hosts.
+  - **Ephemeral Anonymous VMs (`anon-vm`)**: Opt-in RAM-only (`tmpfs` root) NixOS QEMU/KVM VM (`workstation.anonVm.enable`, enabled on `hsiq`) mounting an isolated, read-only zstd SquashFS store image (never exposing the host `/nix/store`), enforcing Tor on all guest TCP/DNS via fail-closed `nftables` (blocking clearnet, UDP, IPv6, RFC1918, and Tailscale), with an unprivileged `anon` user, minimal `labwc` + Tor Browser GUI, `--headless` serial CLI mode, `--offline` hardware airgap (`-nic none`), and opt-in `--share`/`--share-rw` directory mounting.
 - **Self-Hosted Tailscale Services (`vault`)**:
   - **Vaultwarden** (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served at `https://vault.tail04b7a1.ts.net` (`:443`) via Caddy with security headers.
   - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), and **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL).
@@ -86,6 +87,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── vaultwarden.nix             # Vaultwarden, sandboxed backup-vaultwarden & Caddy Tailscale HTTPS, security headers, Tailscale-only firewall
 │   ├── workstation.nix             # Reusable workstation aggregator importing `common.nix`, Home Manager, `lanzaboote`, and `modules/workstation/*`
 │   ├── workstation/
+│   │   ├── anon-vm.nix             # Opt-in ephemeral RAM-only Tor-enforced anonymous NixOS VM (`anon-vm` CLI + isolated SquashFS store image)
 │   │   ├── desktop.nix             # KDE Plasma 6 (SDDM Wayland + sandboxed KWin output sync), fonts, locales, xkb, Home Manager & Brave managed policies
 │   │   ├── devices.nix             # Opt-in Tailscale-locked Syncthing, Deskflow, Tailscale-scoped KDE Connect & `v4l2loopback` Pixel webcam
 │   │   ├── hardware.nix            # Bluetooth, DDC/CI I2C, CUPS/SANE (`gutenprint` + `sane-airscan`), `gamemode`, PipeWire `rnnoise` mic, GPU profiles, laptop power/`battery-mode`, fwupd, earlyoom & rootless Podman
@@ -105,10 +107,13 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── python/
 │   └── rust/
 ├── tests/
+│   ├── anon-vm.nix                 # NixOS VM integration test for ephemeral tmpfs root, unprivileged anon user, IPv6 disable, Tor listeners & fail-closed nftables
 │   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, ntfy, Atuin, Miniflux, Linkding, chore-reminders, Caddy, SSH, firewall, sysctl/exit-node, heartbeat & PostgreSQL/Restic backup/restore
 │   ├── workstation.nix             # NixOS VM integration test for workstation Brave policies, USBGuard, PAM U2F, sysctl, sudo, resolved, syshealth & Syncthing/Deskflow (tailscale0 firewall)
 │   └── workstation-backup.nix      # NixOS VM integration test for workstation Restic backup/restore, exclusions & freshness alerts
 ├── hosts/
+│   ├── anon-vm/
+│   │   └── default.nix             # Ephemeral RAM-only anonymous NixOS guest profile (labwc + Tor Browser, Tor transparent proxy, fail-closed nftables)
 │   ├── hsiq/
 │   │   ├── default.nix             # Workstation host config (workstation + workstation-backup, AMD GPU, Secure Boot, USBGuard, battery conservation, Syncthing, Deskflow, KDE Connect, Pixel webcam)
 │   │   └── hardware-configuration.nix
@@ -174,6 +179,12 @@ sudo battery-mode full
 # Inspect or switch multi-monitor layouts (persisted per desk via KWin & synced to SDDM):
 displays status
 displays extend above   # or below | left | right | external | laptop
+
+# Launch an ephemeral, RAM-only, Tor-enforced anonymous NixOS VM:
+anon-vm                             # GUI (labwc + Tor Browser, Super+B / Super+Shift+E to wipe)
+anon-vm --headless                  # Serial console CLI (poweroff or Ctrl-a x to wipe)
+anon-vm --offline --headless        # Airgapped mode (no virtual NIC, Tor disabled)
+anon-vm --share ~/Downloads         # Mount a single host directory read-only at ~/shared (--share-rw for RW)
 ```
 
 ### Deploy `vault` Over SSH (Tailscale, Rollback-Safe via `deploy-rs`)
@@ -208,6 +219,7 @@ nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, ski
 nix build --no-link ~/nixos#vault-test
 nix build --no-link ~/nixos#workstation-test
 nix build --no-link ~/nixos#workstation-backup-test
+nix build --no-link ~/nixos#anon-vm-test
 ```
 
 ### Enable UEFI Secure Boot (`lanzaboote`) on a Workstation

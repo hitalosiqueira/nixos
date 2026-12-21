@@ -9,5 +9,6 @@
     ./workstation/security.nix
     ./workstation/devices.nix
     ./workstation/syshealth.nix
+    ./workstation/anon-vm.nix
   ];
 }

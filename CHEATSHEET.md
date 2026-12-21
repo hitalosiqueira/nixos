@@ -15,6 +15,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; checks Obsidian vault stats, `vault` services, Steam Deck, and Pixel) |
 | `battery-mode [status\|conservation\|full]` | Inspect or toggle laptop battery conservation mode (~80% `Long_Life` vs 100% `Standard`; `sudo` to change, Zsh tab-completed) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
+| `anon-vm [--headless] [--offline] [--share <dir>]` | Launch an ephemeral RAM-only Tor-enforced anonymous NixOS VM (GUI `labwc` + Tor Browser or serial CLI; `--share-rw`, `--ram`, `--cpus`) |
 | `ngo` / `npy` / `nnode` / `nrust` | Enter Go / Python / Node / Rust `nix develop` shell |
 | `nix flake init -t ~/nixos#<lang>` | Scaffold a new `go`/`python`/`node`/`rust` project (`flake.nix`, `.envrc`, `.gitignore`) |
 | `, <cmd>` | Run any nixpkgs binary one-off without installing (`comma` + `nix-index-database`) |
@@ -129,5 +130,5 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | List `vault` backup snapshots | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` (covers Vaultwarden SQLite, PostgreSQL `all.sql.zstd`, `/var/lib/linkding`, `/var/lib/ntfy-sh`) |
 | Run `vault` restore-drill & SQLite check (also runs monthly via timer) | `ssh hsiq@vault 'sudo restic-vaultwarden-verify'` (5% check + SQLite `PRAGMA integrity_check`) |
 | Test installer & config in local QEMU VM | `nix run ~/nixos#test-vm` (clean up with `./scripts/test-vm.sh --clean`) |
-| Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#workstation-backup-test`) |
+| Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#workstation-backup-test`, `#anon-vm-test`) |
 | Run portable NixVim on any Linux/macOS | `nix run github:hitalosiqueira/nixos#nixvim` |

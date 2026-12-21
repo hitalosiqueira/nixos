@@ -33,6 +33,7 @@ in
       tailscaleOnly = true;
     };
     phoneWebcam.enable = true;
+    anonVm.enable = true;
     usbguard = {
       enable = true;
       rules = ''
