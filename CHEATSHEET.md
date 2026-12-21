@@ -29,7 +29,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `agy` | Google Antigravity CLI (context: `AGENTS.md` + `~/.gemini/config/GEMINI.md`; global skills: `learn-anything`, `commit-message`, `vault-projects`; workspace: `declarative-nixos`) |
 | `ts [path]` / `ta` (`tmux-sessionizer`) | Unified `fzf` tmux project sessionizer (`TMUX_SESSIONIZER_DIRS` + `zoxide`) & `agy` conversation switcher (`Ctrl-A` / `Ctrl-P` live toggle, `@agy_conv_id` window dedup; Zsh tab-completed) |
 | `kitty-sync-config [--print\|--install]` | Export or install a self-contained Catppuccin Mocha `kitty.conf` (ideal for macOS Homebrew `Kitty.app`) |
-| `dev-env-setup [--status\|--dry-run\|--caps-to-ctrl]` | Bootstrap/sync unified Zsh/Powerlevel10k hook, Catppuccin configs, local-only Atuin, identity-free Git UX, JetBrainsMono Nerd Font & optional macOS Caps→Ctrl (`--undo-caps-to-ctrl`) |
+| `dev-env-setup [--status\|--dry-run\|--zshrc <path>\|--caps-to-ctrl]` | Bootstrap/sync unified Zsh/Powerlevel10k hook (auto-detects `~/.zshrc.mine` if `~/.zshrc` is symlinked), Catppuccin configs, local-only Atuin, identity-free Git UX, JetBrainsMono Nerd Font & optional macOS Caps→Ctrl (`--undo-caps-to-ctrl`) |
 | `nix fmt` / `nix flake check` | Format Nix files / run all lints, SOPS, skills, `bitron-gate-tests` & `plasma-shortcuts` checks, `nixvim-smoke`, `tmux-kitty-smoke` & `dev-env-smoke` tests, CLI script checks, template checks & `deploy-rs` checks |
 
 ## KDE Plasma 6 (`hsiq`)

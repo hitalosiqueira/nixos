@@ -110,12 +110,18 @@ let
       target_file="$target_dir/kitty.conf"
       mkdir -p "$target_dir"
 
+      if [[ -L "$target_file" && "$force" -eq 0 ]]; then
+        echo "Skipped $target_file (symlinked, likely managed by Home Manager; pass --force to replace)"
+        exit 0
+      fi
+
       if [[ -e "$target_file" && "$force" -eq 0 ]]; then
         backup="$target_file.bak.$(date +%Y%m%d%H%M%S)"
         cp -L "$target_file" "$backup"
         echo "Backed up existing config to $backup"
       fi
 
+      rm -f "$target_file"
       install -m 0644 ${kittyConfStandalone} "$target_file"
       echo "Installed self-contained kitty config to $target_file"
 

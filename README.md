@@ -442,18 +442,25 @@ Install your complete unified terminal & shell environment (`shell` Zsh/Powerlev
 ```bash
 # 1. Install the complete portable bundle:
 nix profile add github:hitalosiqueira/nixos#dev-env
+# (On Nix < 2.29 or Lix, use: nix profile install --no-write-lock-file --priority 4 github:hitalosiqueira/nixos#dev-env)
 
-# 2. One-time idempotent setup (appends 1 hook to ~/.zshrc, installs self-contained
-#    Catppuccin configs for kitty/bat/btop/yazi/lazygit, configures local-only Atuin,
-#    adds identity-free Git UX include, and installs JetBrainsMono Nerd Font on macOS):
+# 2. One-time idempotent setup (appends 1 hook to ~/.zshrc — or auto-detects
+#    ~/.zshrc.mine when ~/.zshrc is symlinked by Home Manager/nix-darwin —
+#    installs self-contained Catppuccin configs for kitty/bat/btop/yazi/lazygit,
+#    configures local-only Atuin, adds identity-free Git UX include, and installs
+#    JetBrainsMono Nerd Font on macOS):
 dev-env-setup
 
 # 3. (Optional on macOS) Map Caps Lock -> Ctrl via user LaunchAgent (reversible):
 dev-env-setup --caps-to-ctrl
 # Revert anytime with: dev-env-setup --undo-caps-to-ctrl
 
+# Inspect setup & macOS diagnostics:
+dev-env-setup --status
+
 # Upgrade everything atomically later:
 nix profile upgrade dev-env
+# (On Nix < 2.29 or Lix: nix profile upgrade --no-write-lock-file --all)
 ```
 
 Machine-local overrides (work `PATH`s, corporate proxies, custom `TMUX_SESSIONIZER_DIRS`, or `NO_TMUX=1`) live in `~/.zshrc.local` (seeded on first run, never overwritten). Personal Atuin sync (`vault`), personal Git email, and YubiKey signing are strictly excluded from portable installs.

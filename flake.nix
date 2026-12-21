@@ -466,6 +466,18 @@
               printf '%s\n' "$status_out" | grep -q 'TLS certs:        ok'
               warn_out="$(NIX_SSL_CERT_FILE=/nonexistent/ca.pem dev-env-setup --status)"
               printf '%s\n' "$warn_out" | grep -q 'TLS certs:        WARN'
+
+              # Simulate work Mac where ~/.zshrc is a read-only symlink sourcing ~/.zshrc.mine
+              HOME2="$(mktemp -d)"
+              RO_DIR="$(mktemp -d)"
+              printf 'source ~/.zshrc.mine\n' > "$RO_DIR/zshrc"
+              chmod 0444 "$RO_DIR/zshrc"
+              ln -s "$RO_DIR/zshrc" "$HOME2/.zshrc"
+              HOME="$HOME2" XDG_CONFIG_HOME="$HOME2/.config" dev-env-setup --no-fonts
+              grep -Fq '# >>> hsiq-dev-env >>>' "$HOME2/.zshrc.mine"
+              status2_out="$(HOME="$HOME2" XDG_CONFIG_HOME="$HOME2/.config" dev-env-setup --status)"
+              printf '%s\n' "$status2_out" | grep -q 'zshrc hook:       installed'
+
               touch $out
             '';
 

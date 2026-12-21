@@ -15,6 +15,8 @@ CAPS_PLIST="$HOME/Library/LaunchAgents/com.hsiq.caps-to-ctrl.plist"
 
 DRY_RUN=0
 FORCE=0
+INSTALL_ZSHRC=1
+ZSHRC_TARGET=""
 INSTALL_KITTY=1
 INSTALL_GIT=1
 INSTALL_FONTS="auto"
@@ -33,6 +35,8 @@ Options:
   --dry-run             Show planned actions without modifying files
   --status              Inspect current installation status
   --force               Overwrite existing user configs (still backs up first)
+  --zshrc PATH          Write the shell hook into PATH instead of ~/.zshrc
+  --no-zshrc            Skip modifying any Zsh rc file
   --no-kitty            Skip installing ~/.config/kitty/kitty.conf
   --no-git              Skip adding shared Git UX include to ~/.gitconfig
   --no-fonts            Skip installing JetBrainsMono Nerd Font
@@ -52,12 +56,17 @@ install_file() {
   local dst="$2"
   local preserve_existing="${3:-0}"
 
+  if [[ -L "$dst" && "$FORCE" -eq 0 ]]; then
+    log "  [skip]    $dst (symlinked, likely managed by Home Manager; pass --force to replace)"
+    return 0
+  fi
+
   if [[ "$preserve_existing" -eq 1 && -e "$dst" && "$FORCE" -eq 0 ]]; then
     log "  [keep]    $dst (already exists; pass --force to overwrite)"
     return 0
   fi
 
-  if [[ -f "$dst" ]] && cmp -s "$src" "$dst"; then
+  if [[ -f "$dst" && ! -L "$dst" ]] && cmp -s "$src" "$dst"; then
     log "  [ok]      $dst (up to date)"
     return 0
   fi
@@ -74,12 +83,60 @@ install_file() {
     cp "$dst" "$backup"
     log "  [backup]  $backup"
   fi
+  rm -f "$dst"
   install -m 0644 "$src" "$dst"
   log "  [write]   $dst"
 }
 
+is_readonly_or_symlink() {
+  local p="$1"
+  [[ -L "$p" ]] || { [[ -e "$p" ]] && [[ ! -w "$p" ]]; }
+}
+
+resolve_zshrc_target() {
+  if [[ -n "$ZSHRC_TARGET" ]]; then
+    printf '%s' "$ZSHRC_TARGET"
+    return 0
+  fi
+
+  local default_rc="$HOME/.zshrc"
+  if ! is_readonly_or_symlink "$default_rc"; then
+    printf '%s' "$default_rc"
+    return 0
+  fi
+
+  # If ~/.zshrc is managed (symlinked/read-only), detect a sourced user file like ~/.zshrc.mine
+  if [[ -r "$default_rc" ]]; then
+    local candidate
+    for candidate in ".zshrc.mine" ".zshrc.user" ".zshrc.custom"; do
+      if grep -Fq "$candidate" "$default_rc" 2>/dev/null; then
+        printf '%s/%s' "$HOME" "$candidate"
+        return 0
+      fi
+    done
+  fi
+
+  printf ''
+}
+
 sync_zshrc_hook() {
-  local zshrc="$HOME/.zshrc"
+  if [[ "$INSTALL_ZSHRC" -eq 0 ]]; then
+    return 0
+  fi
+
+  local zshrc
+  zshrc="$(resolve_zshrc_target)"
+  if [[ -z "$zshrc" ]] || is_readonly_or_symlink "$zshrc"; then
+    log "  [skip]    ~/.zshrc is symlinked or read-only (likely managed by Home Manager/nix-darwin)"
+    log "            Pass --zshrc <writable-file> or add this line to your managed Zsh config:"
+    log "            [[ -r \"\$HOME/.nix-profile/share/hsiq-shell/init.zsh\" ]] && source \"\$HOME/.nix-profile/share/hsiq-shell/init.zsh\""
+    return 0
+  fi
+
+  if [[ "$zshrc" != "$HOME/.zshrc" && -z "$ZSHRC_TARGET" ]]; then
+    log "  [auto]    ~/.zshrc is symlinked/read-only; targeting $zshrc"
+  fi
+
   local block
   block="$(cat <<'EOF'
 # >>> hsiq-dev-env >>>
@@ -103,6 +160,7 @@ EOF
     return 0
   fi
 
+  mkdir -p "$(dirname "$zshrc")"
   touch "$zshrc"
   local tmp
   tmp="$(mktemp)"
@@ -157,6 +215,12 @@ sync_git_include() {
   existing="$(git config --global --get-all include.path 2>/dev/null || true)"
   if printf '%s\n' "$existing" | grep -Fxq "$target_cfg"; then
     log "  [ok]      ~/.gitconfig include.path -> $target_cfg"
+    return 0
+  fi
+
+  local git_global="$HOME/.gitconfig"
+  if is_readonly_or_symlink "$git_global"; then
+    log "  [skip]    $git_global is symlinked/read-only (add manually: [include] path = $target_cfg)"
     return 0
   fi
 
@@ -279,8 +343,17 @@ undo_caps_to_ctrl() {
 
 show_status() {
   log "hsiq dev-env status:"
-  if [[ -f "$HOME/.zshrc" ]] && grep -Fq "$MARKER_START" "$HOME/.zshrc"; then
-    log "  zshrc hook:       installed"
+  local hook_found=""
+  local rc_check
+  for rc_check in "$ZSHRC_TARGET" "$HOME/.zshrc" "$HOME/.zshrc.mine" "$HOME/.zshrc.user" "$HOME/.zshrc.custom"; do
+    [[ -n "$rc_check" && -f "$rc_check" ]] || continue
+    if grep -Fq "$MARKER_START" "$rc_check" 2>/dev/null; then
+      hook_found="$rc_check"
+      break
+    fi
+  done
+  if [[ -n "$hook_found" ]]; then
+    log "  zshrc hook:       installed ($hook_found)"
   else
     log "  zshrc hook:       not installed"
   fi
@@ -380,6 +453,18 @@ main() {
         ;;
       --force)
         FORCE=1
+        shift
+        ;;
+      --zshrc)
+        [[ $# -ge 2 ]] || {
+          echo "Error: --zshrc requires a path" >&2
+          exit 1
+        }
+        ZSHRC_TARGET="$2"
+        shift 2
+        ;;
+      --no-zshrc)
+        INSTALL_ZSHRC=0
         shift
         ;;
       --no-kitty)
