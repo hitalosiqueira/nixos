@@ -22,6 +22,10 @@ in
     ./ssh.nix
     ./steamdeck.nix
     ./phone.nix
+    ./tablet.nix
+    ./iptv.nix
+    ./media.nix
+    ./projector.nix
     ./kdeconnect.nix
     ./obsidian.nix
     ./electronics.nix
@@ -84,6 +88,7 @@ in
     deviceName = "hsiq";
     tailscalePeers = [
       "pixel-9-pro-xl"
+      "tab-s7-de-hitalo"
       "steamdeck"
     ];
   };

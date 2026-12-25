@@ -12,6 +12,9 @@ let
   choreDaily = lib.attrByPath [ "services" "choreReminders" "dailyCalendar" ] null config;
   choreWeekly = lib.attrByPath [ "services" "choreReminders" "weeklyCalendar" ] null config;
   bitronEnabled = lib.attrByPath [ "services" "vaultBitronGate" "enable" ] false config;
+  ytSyncEnabled =
+    lib.attrByPath [ "services" "vaultMedia" "enable" ] false config
+    && lib.attrByPath [ "services" "vaultMedia" "ytSync" "enable" ] false config;
   effectiveUrlFile =
     if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
 
@@ -27,6 +30,13 @@ let
   ++ lib.optional config.services.linkding.enable "linkding"
   ++ lib.optional config.services.adguardhome.enable "adguardhome"
   ++ lib.optional bitronEnabled "bitron-gate"
+  ++ lib.optional config.services.jellyfin.enable "jellyfin"
+  ++ lib.optional config.services.seerr.enable "seerr"
+  ++ lib.optional config.services.sonarr.enable "sonarr"
+  ++ lib.optional config.services.radarr.enable "radarr"
+  ++ lib.optional config.services.bazarr.enable "bazarr"
+  ++ lib.optional config.services.prowlarr.enable "prowlarr"
+  ++ lib.optional config.services.qbittorrent.enable "qbittorrent"
   ++ lib.optional config.services.syncthing.enable "syncthing"
   ++ lib.optional cfg.smartd.enable "smartd";
 
@@ -218,6 +228,14 @@ in
         ]
         ++ lib.optional config.services.adguardhome.enable "adguardhome"
         ++ lib.optional bitronEnabled "bitron-gate"
+        ++ lib.optional config.services.jellyfin.enable "jellyfin"
+        ++ lib.optional config.services.seerr.enable "seerr"
+        ++ lib.optional config.services.sonarr.enable "sonarr"
+        ++ lib.optional config.services.radarr.enable "radarr"
+        ++ lib.optional config.services.bazarr.enable "bazarr"
+        ++ lib.optional config.services.prowlarr.enable "prowlarr"
+        ++ lib.optional config.services.qbittorrent.enable "qbittorrent"
+        ++ lib.optional ytSyncEnabled "vault-yt-sync"
         ++ lib.optional config.services.syncthing.enable "syncthing"
         ++ lib.optional (choreEnabled && choreDaily != null) "chore-reminders-daily"
         ++ lib.optional (choreEnabled && choreWeekly != null) "chore-reminders-weekly"

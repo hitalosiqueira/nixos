@@ -401,6 +401,8 @@ let
       LOCAL_HOST="$(hostname -s 2>/dev/null || echo hsiq)"
       VAULT_SSH_HOST="''${NOTE_VAULT_HOST:-vault}"
       PIXEL_TS_HOST="''${NOTE_PIXEL_HOST:-pixel-9-pro-xl}"
+      TABLET_TS_HOST="''${NOTE_TABLET_HOST:-tab-s7-de-hitalo}"
+      DECK_SSH_HOST="''${NOTE_DECK_HOST:-steamdeck}"
 
       usage() {
         cat <<'EOF'
@@ -421,8 +423,10 @@ let
         inbox               List untriaged notes in 00-Inbox/
         search [query]      Fuzzy-search vault contents with ripgrep + fzf + bat
         open                Launch Obsidian directly to the notes vault
-        sync-pair <vault | pixel <device-id>>
-                            Pair ~/Sync/notes over Tailscale-only Syncthing with vault or Pixel
+        sync-pair <vault | pixel <device-id> | tablet <device-id>>
+                            Pair ~/Sync/notes over Tailscale-only Syncthing with vault, Pixel, or Galaxy Tab S7+
+        sync-unpair <peer> [--delete-remote-folder]
+                            Revoke a peer's access to ~/Sync/notes on hsiq & vault (e.g. steamdeck)
         sync-status         Show Syncthing folder & peer connection status for ~/Sync/notes
         -h, --help          Show this help message
       EOF
@@ -902,10 +906,46 @@ let
       REMOTE_EOF
       }
 
+      pair_mobile_peer() {
+        local peer_label="$1"
+        local peer_ts_host="$2"
+        local peer_id="$3"
+        local local_id="$4"
+        local folder_id="$5"
+
+        echo "==> Pairing $peer_ts_host on $LOCAL_HOST (folder '$folder_id')..."
+        add_local_device "$peer_id" "$peer_ts_host" "tcp://''${peer_ts_host}:22000"
+        if ! syncthing cli config folders "$folder_id" devices list | grep -Fqx "$peer_id"; then
+          syncthing cli config folders "$folder_id" devices add --device-id "$peer_id" >/dev/null
+        fi
+
+        local vault_id=""
+        if ssh -o BatchMode=yes -o ConnectTimeout=3 "$VAULT_SSH_HOST" true 2>/dev/null; then
+          vault_id="$(ssh "$VAULT_SSH_HOST" 'sudo -u syncthing syncthing --home /var/lib/syncthing/.config/syncthing cli show system' 2>/dev/null | jq -r '.myID' || true)"
+          if [[ -n "$vault_id" && "$vault_id" != "null" ]]; then
+            echo "==> $VAULT_SSH_HOST is reachable; also pairing $peer_ts_host on $VAULT_SSH_HOST..."
+            configure_vault_peer "$peer_id" "$peer_ts_host" "tcp://''${peer_ts_host}:22000" "$folder_id"
+          fi
+        fi
+
+        echo ""
+        echo "==> On your $peer_label (Syncthing-Fork), add these Tailscale-only peers and accept folder '$folder_id':"
+        echo "  1. $LOCAL_HOST"
+        echo "     Device ID: $local_id"
+        echo "     Address:   tcp://''${LOCAL_HOST}:22000"
+        if [[ -n "$vault_id" && "$vault_id" != "null" ]]; then
+          echo "  2. $VAULT_SSH_HOST"
+          echo "     Device ID: $vault_id"
+          echo "     Address:   tcp://''${VAULT_SSH_HOST}:22000"
+        else
+          echo "  (Note: $VAULT_SSH_HOST was unreachable; re-run when $VAULT_SSH_HOST is online to pair it too.)"
+        fi
+      }
+
       cmd_sync_pair() {
         local target="''${1:-}"
         if [[ -z "$target" || "$target" == "-h" || "$target" == "--help" ]]; then
-          echo "Usage: note sync-pair <vault | pixel <device-id>>"
+          echo "Usage: note sync-pair <vault | pixel <device-id> | tablet <device-id>>"
           return 0
         fi
         shift
@@ -950,40 +990,136 @@ let
               echo "Find your Pixel Device ID in Syncthing-Fork -> Show Device ID." >&2
               return 1
             fi
-
-            echo "==> Pairing $PIXEL_TS_HOST on $LOCAL_HOST (folder '$folder_id')..."
-            add_local_device "$pixel_id" "$PIXEL_TS_HOST" "tcp://''${PIXEL_TS_HOST}:22000"
-            if ! syncthing cli config folders "$folder_id" devices list | grep -Fqx "$pixel_id"; then
-              syncthing cli config folders "$folder_id" devices add --device-id "$pixel_id" >/dev/null
+            pair_mobile_peer "Pixel 9 Pro XL" "$PIXEL_TS_HOST" "$pixel_id" "$local_id" "$folder_id"
+            ;;
+          tablet)
+            local tablet_id="''${1:-}"
+            if [[ -z "$tablet_id" ]]; then
+              echo "Usage: note sync-pair tablet <TABLET-DEVICE-ID>" >&2
+              echo "Find your Galaxy Tab S7+ Device ID in Syncthing-Fork -> Show Device ID." >&2
+              return 1
             fi
-
-            local vault_id=""
-            if ssh -o BatchMode=yes -o ConnectTimeout=3 "$VAULT_SSH_HOST" true 2>/dev/null; then
-              vault_id="$(ssh "$VAULT_SSH_HOST" 'sudo -u syncthing syncthing --home /var/lib/syncthing/.config/syncthing cli show system' 2>/dev/null | jq -r '.myID' || true)"
-              if [[ -n "$vault_id" && "$vault_id" != "null" ]]; then
-                echo "==> $VAULT_SSH_HOST is reachable; also pairing $PIXEL_TS_HOST on $VAULT_SSH_HOST..."
-                configure_vault_peer "$pixel_id" "$PIXEL_TS_HOST" "tcp://''${PIXEL_TS_HOST}:22000" "$folder_id"
-              fi
-            fi
-
-            echo ""
-            echo "==> On your Pixel (Syncthing-Fork), add these Tailscale-only peers and accept folder '$folder_id':"
-            echo "  1. $LOCAL_HOST"
-            echo "     Device ID: $local_id"
-            echo "     Address:   tcp://''${LOCAL_HOST}:22000"
-            if [[ -n "$vault_id" && "$vault_id" != "null" ]]; then
-              echo "  2. $VAULT_SSH_HOST"
-              echo "     Device ID: $vault_id"
-              echo "     Address:   tcp://''${VAULT_SSH_HOST}:22000"
-            else
-              echo "  (Note: $VAULT_SSH_HOST was unreachable; re-run 'note sync-pair pixel $pixel_id' when $VAULT_SSH_HOST is online to pair it too.)"
-            fi
+            pair_mobile_peer "Galaxy Tab S7+" "$TABLET_TS_HOST" "$tablet_id" "$local_id" "$folder_id"
             ;;
           *)
-            echo "Unknown sync-pair target: $target (expected 'vault' or 'pixel <device-id>')" >&2
+            echo "Unknown sync-pair target: $target (expected 'vault', 'pixel <device-id>', or 'tablet <device-id>')" >&2
             return 1
             ;;
         esac
+      }
+
+      cmd_sync_unpair() {
+        local peer=""
+        local delete_remote=0
+        while [[ $# -gt 0 ]]; do
+          case "$1" in
+            --delete-remote-folder) delete_remote=1; shift ;;
+            -h|--help)
+              echo "Usage: note sync-unpair <peer-name | device-id> [--delete-remote-folder]"
+              echo "Removes a peer from the Syncthing 'notes' folder on hsiq and vault (and on steamdeck when reachable)."
+              return 0
+              ;;
+            -*)
+              echo "Unknown option for sync-unpair: $1" >&2
+              return 1
+              ;;
+            *)
+              peer="$1"
+              shift
+              ;;
+          esac
+        done
+
+        if [[ -z "$peer" ]]; then
+          echo "Usage: note sync-unpair <peer-name | device-id> [--delete-remote-folder]" >&2
+          return 1
+        fi
+
+        local cfg folder_id peer_id peer_name
+        cfg="$(syncthing cli config dump-json)"
+        folder_id="$(printf '%s\n' "$cfg" | jq -r --arg p "$VAULT_DIR" \
+          '.folders[] | select(.path == "~/Sync/notes" or .path == $p or .id == "notes") | .id' | head -n 1 || true)"
+        if [[ -z "$folder_id" ]]; then
+          echo "Error: could not find local Syncthing notes folder." >&2
+          return 1
+        fi
+
+        peer_id="$(printf '%s\n' "$cfg" | jq -r --arg q "$peer" \
+          '.devices[] | select(.name == $q or .deviceID == $q) | .deviceID' | head -n 1 || true)"
+        peer_name="$(printf '%s\n' "$cfg" | jq -r --arg q "$peer" \
+          '.devices[] | select(.name == $q or .deviceID == $q) | .name' | head -n 1 || true)"
+        if [[ -z "$peer_id" ]]; then
+          echo "Error: peer '$peer' not found in local Syncthing devices." >&2
+          return 1
+        fi
+
+        echo "==> Revoking '$peer_name' ($peer_id) from folder '$folder_id' on $LOCAL_HOST..."
+        if syncthing cli config folders "$folder_id" devices list | grep -Fqx "$peer_id"; then
+          syncthing cli config folders "$folder_id" devices "$peer_id" delete >/dev/null
+          echo "  Removed from $LOCAL_HOST."
+        else
+          echo "  Already absent from '$folder_id' on $LOCAL_HOST."
+        fi
+
+        if ssh -o BatchMode=yes -o ConnectTimeout=5 "$VAULT_SSH_HOST" true 2>/dev/null; then
+          echo "==> Revoking '$peer_name' ($peer_id) from notes folder on $VAULT_SSH_HOST..."
+          # shellcheck disable=SC2029
+          ssh "$VAULT_SSH_HOST" "sudo -u syncthing bash -s -- '$peer_id' '$folder_id'" <<'REMOTE_EOF'
+      set -euo pipefail
+      PEER_ID="$1"
+      FOLDER_ID="$2"
+      ST_ARGS=(--home /var/lib/syncthing/.config/syncthing)
+      if syncthing "''${ST_ARGS[@]}" cli config folders list | grep -Fqx "$FOLDER_ID"; then
+        if syncthing "''${ST_ARGS[@]}" cli config folders "$FOLDER_ID" devices list | grep -Fqx "$PEER_ID"; then
+          syncthing "''${ST_ARGS[@]}" cli config folders "$FOLDER_ID" devices "$PEER_ID" delete >/dev/null
+          echo "  Removed from vault."
+        else
+          echo "  Already absent from '$FOLDER_ID' on vault."
+        fi
+      fi
+      REMOTE_EOF
+        else
+          echo "Warning: $VAULT_SSH_HOST unreachable; re-run 'note sync-unpair $peer' when online to update vault." >&2
+        fi
+
+        if [[ "$peer_name" == "$DECK_SSH_HOST" || "$peer" == "$DECK_SSH_HOST" ]]; then
+          if ssh -o BatchMode=yes -o ConnectTimeout=5 "$DECK_SSH_HOST" true 2>/dev/null; then
+            echo "==> Removing notes folder share on $DECK_SSH_HOST (preserving ~/Sync/steamdeck)..."
+            # shellcheck disable=SC2029
+            ssh "$DECK_SSH_HOST" "bash -s -- '$folder_id' '$delete_remote'" <<'REMOTE_EOF'
+      set -euo pipefail
+      FOLDER_ID="$1"
+      DELETE_REMOTE="$2"
+      ST="$HOME/.local/bin/syncthing"
+      if [[ -x "$ST" ]]; then
+        if "$ST" cli config folders list | grep -Fqx "$FOLDER_ID"; then
+          "$ST" cli config folders "$FOLDER_ID" delete >/dev/null
+          echo "  Removed folder '$FOLDER_ID' from Steam Deck Syncthing config."
+        else
+          echo "  Folder '$FOLDER_ID' already absent from Steam Deck Syncthing config."
+        fi
+        # Double-check Syncthing no longer tracks ~/Sync/notes before deleting local copy.
+        if [[ "$DELETE_REMOTE" -eq 1 ]]; then
+          if "$ST" cli config folders list | grep -Fqx "$FOLDER_ID"; then
+            echo "Error: refusing to delete ~/Sync/notes because Syncthing still lists '$FOLDER_ID'." >&2
+            exit 1
+          fi
+          if [[ -d "$HOME/Sync/notes" ]]; then
+            rm -rf "$HOME/Sync/notes"
+            echo "  Deleted local ~/Sync/notes on Steam Deck."
+          else
+            echo "  ~/Sync/notes already absent on Steam Deck."
+          fi
+        fi
+      fi
+      REMOTE_EOF
+          else
+            echo "Note: $DECK_SSH_HOST is currently offline. Access is already revoked on $LOCAL_HOST/vault;"
+            if [[ "$delete_remote" -eq 1 ]]; then
+              echo "      re-run 'note sync-unpair $DECK_SSH_HOST --delete-remote-folder' once $DECK_SSH_HOST is awake to clean up its local ~/Sync/notes copy."
+            fi
+          fi
+        fi
       }
 
       cmd_sync_status() {
@@ -1018,6 +1154,7 @@ let
         search)      cmd_search "$@" ;;
         open)        cmd_open ;;
         sync-pair)   cmd_sync_pair "$@" ;;
+        sync-unpair) cmd_sync_unpair "$@" ;;
         sync-status) cmd_sync_status ;;
         *)
           echo "Unknown command: $cmd (use 'note --help')" >&2
@@ -1193,7 +1330,8 @@ in
       'inbox:List untriaged notes in 00-Inbox/'
       'search:Fuzzy-search vault contents with ripgrep + fzf + bat'
       'open:Launch Obsidian directly to the notes vault'
-      'sync-pair:Pair ~/Sync/notes over Tailscale-only Syncthing with vault or pixel'
+      'sync-pair:Pair ~/Sync/notes over Tailscale-only Syncthing with vault, pixel, or tablet'
+      'sync-unpair:Revoke a peer from ~/Sync/notes on hsiq and vault'
       'sync-status:Show Syncthing folder and peer connection status for ~/Sync/notes'
     )
 
@@ -1219,10 +1357,16 @@ in
         targets=(
           'vault:Pair ~/Sync/notes with always-on vault server over SSH'
           'pixel:Pair ~/Sync/notes with Pixel 9 Pro XL (pass Device ID)'
+          'tablet:Pair ~/Sync/notes with Galaxy Tab S7+ (pass Device ID)'
         )
         if (( CURRENT == 3 )); then
           _describe 'sync-pair target' targets
         fi
+        ;;
+      sync-unpair)
+        _arguments \
+          '--delete-remote-folder[Also delete ~/Sync/notes on remote Steam Deck after unsharing]' \
+          '1:peer:(steamdeck pixel-9-pro-xl tab-s7-de-hitalo)'
         ;;
     esac
   '';

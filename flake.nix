@@ -317,6 +317,7 @@
                 "+lua assert(pcall(require, 'flash'), 'flash.nvim failed to load')" \
                 "+lua assert(pcall(require, 'todo-comments'), 'todo-comments.nvim failed to load')" \
                 "+lua assert(pcall(require, 'ibl'), 'indent-blankline.nvim failed to load')" \
+                "+lua local n = require('lualine.utils.notices'); n.show_notices(); local msg = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n'); vim.cmd('bwipeout!'); assert(#msg == 0, 'lualine notices: ' .. msg)" \
                 "+lua assert(type(_G.hsiq_obsidian_cmd) == 'function', 'obsidian guard missing')" \
                 "+lua assert(vim.v.errmsg == ''', 'vim errmsg without vault: ' .. vim.v.errmsg)" \
                 +qa
@@ -500,6 +501,10 @@
             deckPkg = findPkg "deck" hmPackages;
             displaysPkg = findPkg "displays" hmPackages;
             phonePkg = findPkg "phone" hmPackages;
+            tabletPkg = findPkg "tablet" hmPackages;
+            iptvPkg = findPkg "iptv" hmPackages;
+            mediaPkg = findPkg "media" hmPackages;
+            projectorPkg = findPkg "projector" hmPackages;
             notePkg = findPkg "note" hmPackages;
             kdeconnectSyncPkg = findPkg "kdeconnect-sync-peers" hmPackages;
             tmuxSessionizerPkg = findPkg "tmux-sessionizer-bundle" hmPackages;
@@ -515,6 +520,10 @@
                 deckPkg
                 displaysPkg
                 phonePkg
+                tabletPkg
+                iptvPkg
+                mediaPkg
+                projectorPkg
                 notePkg
                 kdeconnectSyncPkg
                 tmuxSessionizerPkg
@@ -524,6 +533,7 @@
             ''
               syshealth --help | grep -q -- '--vault'
               syshealth --help | grep -q -- '--phone'
+              syshealth --help | grep -q -- '--tablet'
               syshealth --help | grep -q -- '--all'
               battery-mode --help | grep -q 'conservation'
               usb --help | grep -q 'blocked'
@@ -531,14 +541,32 @@
               anon-vm --help | grep -q -- '--offline'
               anon-vm --help | grep -q -- '--share'
               deck --help | grep -q 'stream'
+              deck --help | grep -q 'second-screen'
+              deck --help | grep -q 'emu'
               deck stream --help | grep -q -- '--no-gamemode'
+              deck sunshine --help | grep -q 'enable'
+              deck second-screen --help | grep -q -- '--res'
+              deck emu --help | grep -q 'push-bios'
               displays --help | grep -q 'extend'
               phone --help | grep -q 'webcam'
+              phone --help | grep -q 'sync-pair'
+              tablet --help | grep -q 'mirror'
+              tablet --help | grep -q 'sync-pair'
+              iptv --help | grep -q 'channel'
+              iptv --help | grep -q 'sync-pair'
+              media --help | grep -q 'push'
+              media --help | grep -q 'yt'
+              media --help | grep -q 'playlist'
+              media --help | grep -q 'iptv'
+              projector --help | grep -q 'movie'
+              projector --help | grep -q 'launch'
+              projector --help | grep -q 'input'
               note --help | grep -q 'idea'
               note --help | grep -q 'learn'
               note --help | grep -q 'weekly'
               note --help | grep -q 'chores'
               note --help | grep -q 'sync-pair'
+              note --help | grep -q 'sync-unpair'
               note --help | grep -q 'sync-status'
               kdeconnect-sync-peers --help | grep -q 'Tailscale'
               tmux-sessionizer --help | grep -q -- '--agy'
@@ -846,6 +874,7 @@
         // nixpkgs.lib.optionalAttrs (sys == system) {
           installer-iso = (mkHost [ ./hosts/installer ]).config.system.build.isoImage;
           vault-test = import ./tests/vault.nix { inherit pkgs inputs; };
+          vault-media-test = import ./tests/vault-media.nix { inherit pkgs inputs; };
           workstation-test = import ./tests/workstation.nix { inherit pkgs inputs; };
           workstation-backup-test = import ./tests/workstation-backup.nix { inherit pkgs inputs; };
           anon-vm-test = import ./tests/anon-vm.nix { inherit pkgs inputs; };

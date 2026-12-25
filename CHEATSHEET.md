@@ -8,11 +8,15 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | :--- | :--- |
 | `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
-| `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
-| `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`; Zsh tab-completed) |
-| `note <cmd>` (`ni`, `np`, `nl`, `nd`, `nw`, `nc`, `ns`, `notes`) | Obsidian vault (`~/Sync/notes`) quick-capture, chores & Syncthing sync (`idea [--quick]`, `project`, `learn`, `daily [text]`, `weekly [task]`, `chores`, `inbox`, `search`, `open`, `sync-pair vault\|pixel <id>`, `sync-status`; Zsh tab-completed) |
-| `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH |
-| `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; checks Obsidian vault stats, `vault` services, Steam Deck, and Pixel) |
+| `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `sunshine`, `second-screen`, `emu`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
+| `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`, `sync-pair`; serial-isolated, Zsh tab-completed) |
+| `tablet <cmd>` (`tablet-mirror`, `tablet-status`) | Manage Galaxy Tab S7+ (`mirror`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`, `sync-pair`; serial-isolated, Zsh tab-completed) |
+| `iptv <cmd>` | Cross-device VLC IPTV playlists (`list`, `play`, `channel`, `fetch`, `refresh`, `sync-pair`, `sync-status`; synced via `~/Sync/iptv` and exposed to Jellyfin at `/srv/media/iptv`, Zsh tab-completed) |
+| `media <cmd>` (`jf`) | Manage `vault` Jellyfin & `*arr` library (`status`, `push`, `yt`, `playlist add\|list\|remove\|sync\|stop`, `iptv`, `open`, `scan`; `jf` launches native `jellyfin-desktop`, Zsh tab-completed) |
+| `projector <cmd>` (`proj`, `movie-night`) | Control Android TV / Google TV projector over wireless ADB (`setup`, `pair`, `connect`/`disconnect`, `on`/`off`/`power`, `movie`, `launch`, `input`, `key`, `vol`, `text`, `install`, `status`; Vicinae `Projector Movie Night`, Zsh tab-completed) |
+| `note <cmd>` (`ni`, `np`, `nl`, `nd`, `nw`, `nc`, `ns`, `notes`) | Obsidian vault (`~/Sync/notes`) quick-capture, chores & Syncthing sync (`idea [--quick]`, `project`, `learn`, `daily [text]`, `weekly [task]`, `chores`, `inbox`, `search`, `open`, `sync-pair vault\|pixel\|tablet`, `sync-unpair <peer>`, `sync-status`; Zsh tab-completed) |
+| `stream-on` / `stream-off` / `stream-status` | Manually start, stop, or inspect Sunshine on the Steam Deck over SSH (or `deck sunshine enable` for standalone tablet use) |
+| `syshealth` (`--full`, `--vault`, `--deck`, `--phone`, `--tablet`, `--all`) | Read-only fleet & workstation health dashboard (Zsh tab-completed; checks Obsidian vault & IPTV counts, `vault` services, Steam Deck, Pixel, and Galaxy Tab S7+) |
 | `battery-mode [status\|conservation\|full]` | Inspect or toggle laptop battery conservation mode (~80% `Long_Life` vs 100% `Standard`; `sudo` to change, Zsh tab-completed) |
 | `displays [status\|extend\|external\|laptop]` | Inspect or switch multi-monitor layouts (`extend [below\|above\|left\|right]`, persisted per desk via KWin & synced to SDDM) |
 | `anon-vm [--headless] [--offline] [--share <dir>]` | Launch an ephemeral RAM-only Tor-enforced anonymous NixOS VM (GUI `labwc` + Tor Browser or serial CLI; `--share-rw`, `--ram`, `--cpus`) |
@@ -103,10 +107,10 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
 | Noise-canceling microphone (PipeWire RNNoise) | Select **Noise Canceling Microphone** in KDE Plasma Audio Settings or browser/call apps (0% idle CPU) |
-| Access self-hosted `vault` services (Tailscale only) | Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446`, AdGuard Home `:8447`, Bitron Gate API `:8448` (opt-in) on `https://vault.tail04b7a1.ts.net` |
+| Access self-hosted `vault` services | Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`): Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446`, AdGuard Home `:8447`, Bitron Gate `:8448` (opt-in), Jellyfin `:8449`, Seerr `:8450`, Sonarr `:8451`, Radarr `:8452`, Bazarr `:8453`, Prowlarr `:8454`, qBittorrent `:8455` (opt-in). Home LAN Wi-Fi: `http://media.home` (`:8096` / `7359/udp`) & `http://requests.home` |
 | Trigger Bitron Gate API (`:8448`, Bearer auth) | `curl -H "Authorization: Bearer $TOKEN" https://vault.tail04b7a1.ts.net:8448/api/v1/status` / `POST /api/v1/unlock` / `POST /api/v1/arm` / `POST /api/v1/disarm` |
 | Bootstrap `vault` Miniflux / Linkding / Atuin accounts | `ssh -t vault 'sudo miniflux-manage -create-admin'` / `ssh -t vault 'sudo linkding-manage createsuperuser'` / `atuin register && atuin sync` |
-| Mirror / webcam / manage Android (`pixel-9-pro-xl`) | `phone mirror` (`--tailscale`, or Vicinae → `Mirror Pixel 9 Pro XL`), `phone webcam` (`/dev/video10` via `v4l2loopback`), `phone pair`, `phone connect` (Avahi mDNS or `--tailscale [port]`), `phone status`, `phone push`/`pull`, `phone screenshot`, plus Tailscale-only KDE Connect (`kdeconnect-sync-peers` auto-registers Tailscale peer IPs; add `100.69.146.0` on Android for bidirectional wake) |
+| Mirror / webcam / manage Android (`pixel-9-pro-xl`, `tab-s7-de-hitalo`) | `phone mirror`/`webcam`/`sync-pair`, `tablet mirror`/`sync-pair` (`--tailscale`, Vicinae entries, multi-device ADB serial-isolated), plus Tailscale-only KDE Connect (`kdeconnect-sync-peers` registers both + Steam Deck; add `100.69.146.0` on Android) |
 | Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |
 
 ## Steam Deck (SteamOS)
@@ -116,6 +120,8 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | SSH into Steam Deck (Tailscale, key-only) | `ssh steamdeck` |
 | Provision or upgrade Steam Deck | `nix run ~/nixos#steamdeck-setup -- steamdeck` (`--harden-ssh`, `--upgrade`, `--skip-flatpaks`, `--skip-harvest`, `--skip-cli`) |
 | One-command game stream (auto LAN/Tailscale + GameMode + auto-stop) | `deck stream` (or Vicinae → `Stream Steam Deck`; flags: `--lan`, `--tailscale`, `--gui`, `--no-stop`, `--no-gamemode`) |
+| Standalone Sunshine & Tablet 2nd Monitor (`tab-s7-de-hitalo`) | `deck sunshine on\|off\|enable\|disable\|status`, `deck second-screen start\|stop\|toggle\|status [--res 1920x1200]`, or on-Deck launchers (`Toggle Sunshine Stream`, `Tablet Second Monitor`) + Moonlight apps (`Desktop`, `Tablet Extended Monitor`, `Cemu Dual Screen (Wii U)`) |
+| Retro / EmuDeck library & owned physical dumps | `deck emu status` / `deck emu push <wii\|wiiu\|switch\|nds\|n3ds\|...> <files>` / `deck emu push-bios <files>` / `deck emu dualscreen` |
 | Manual Sunshine control on Deck | `stream-on` / `stream-off` / `stream-status` |
 | Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`) |
 | Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair` |

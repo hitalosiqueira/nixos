@@ -22,6 +22,8 @@ pkgs.testers.runNixOSTest {
       hardware.bluetooth.enable = lib.mkForce false;
       fonts.packages = lib.mkForce [ ];
 
+      workstation.phoneWebcam.enable = true;
+
       workstation = {
         yubikey.enable = true;
         laptop = {
@@ -123,6 +125,8 @@ pkgs.testers.runNixOSTest {
     assert "0.0.0.0:8384" not in ss_out, ss_out
     hsiq.succeed("test -d /home/hsiq/Sync/steamdeck")
     hsiq.succeed("test -d /home/hsiq/Sync/pixel")
+    hsiq.succeed("test -d /home/hsiq/Sync/tablet")
+    hsiq.succeed("test -d /home/hsiq/Sync/iptv")
     hsiq.succeed("test -d /home/hsiq/Sync/notes")
 
     nft_rules = hsiq.succeed("nft list table inet nixos-fw")
@@ -133,9 +137,9 @@ pkgs.testers.runNixOSTest {
     non_ts_rules = "\n".join(line for line in nft_rules.splitlines() if 'iifname "tailscale0"' not in line)
     assert "1714-1764" not in non_ts_rules, f"KDE Connect should be restricted to tailscale0:\n{nft_rules}"
 
-    # 9. syshealth supports fleet flags (--vault, --deck, --phone, --all)
+    # 9. syshealth supports fleet flags (--vault, --deck, --phone, --tablet, --all)
     syshealth_help = hsiq.succeed("syshealth --help")
-    for flag in ["--vault", "--deck", "--phone", "--all"]:
+    for flag in ["--vault", "--deck", "--phone", "--tablet", "--all"]:
         assert flag in syshealth_help, f"Missing {flag} in syshealth --help:\n{syshealth_help}"
 
     # 10. PipeWire RNNoise virtual microphone & laptop battery conservation

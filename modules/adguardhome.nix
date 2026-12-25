@@ -33,6 +33,25 @@ in
       default = true;
       description = "Open DNS (53/tcp and 53/udp) on all interfaces for home LAN + Tailscale; when false, allow DNS on tailscale0 only.";
     };
+
+    rewrites = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            domain = lib.mkOption {
+              type = lib.types.str;
+              description = "Local domain name to rewrite (e.g. media.home).";
+            };
+            answer = lib.mkOption {
+              type = lib.types.str;
+              description = "IP address or target hostname returned by AdGuard Home.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = "Declarative AdGuard Home DNS rewrites for LAN services.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -77,6 +96,10 @@ in
           protection_enabled = true;
           filtering_enabled = true;
           filters_update_interval = 24;
+          rewrites = map (r: {
+            inherit (r) domain answer;
+            enabled = true;
+          }) cfg.rewrites;
         };
         filters = [
           {

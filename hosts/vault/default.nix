@@ -19,6 +19,7 @@ in
     ../../modules/linkding.nix
     ../../modules/adguardhome.nix
     ../../modules/bitron-gate.nix
+    ../../modules/media-server.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -83,6 +84,16 @@ in
   services.vaultBitronGate = {
     enable = false;
     espHost = "192.168.1.50";
+  };
+
+  # Self-hosted home media stack (Jellyfin :8449 + LAN media.home, Seerr :8450 + LAN requests.home,
+  # and Tailscale-only Sonarr/Radarr/Bazarr/Prowlarr :8451-8454). qBittorrent (:8455) stays
+  # opt-in disabled until a dedicated VPN tunnel is configured.
+  services.vaultMedia = {
+    enable = true;
+    lanIp = "192.168.1.141";
+    openLanAccess = true;
+    arr.qbittorrent.enable = false;
   };
 
   system.stateVersion = "26.05";

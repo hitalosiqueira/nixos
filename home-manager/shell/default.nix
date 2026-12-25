@@ -21,7 +21,7 @@ in
     enablePersonalAliases = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Enable hsiq workstation-specific shell aliases (update, deploy-vault, deck-*, phone-*, note, devShells).";
+      description = "Enable hsiq workstation-specific shell aliases (update, deploy-vault, deck-*, phone-*, tablet-*, note, devShells).";
     };
 
     enablePodmanSocket = lib.mkOption {
@@ -46,7 +46,8 @@ in
           '--vault[Also query vault server health over SSH]' \
           '--deck[Also query Steam Deck health over SSH]' \
           '--phone[Also query Pixel phone health via phone status]' \
-          '--all[Enable --full, --vault, --deck, and --phone]' \
+          '--tablet[Also query Galaxy Tab S7+ health via tablet status]' \
+          '--all[Enable --full, --vault, --deck, --phone, and --tablet]' \
           '(-h --help)'{-h,--help}'[Show help message]'
       '';
 
@@ -192,6 +193,11 @@ in
           phone-mirror = "phone mirror";
           phone-webcam = "phone webcam";
           phone-status = "phone status";
+          tablet-mirror = "tablet mirror";
+          tablet-status = "tablet status";
+          jf = "jellyfin-desktop";
+          proj = "projector";
+          movie-night = "projector movie";
           ngo = "nix develop ~/nixos#go";
           npy = "nix develop ~/nixos#python";
           nnode = "nix develop ~/nixos#node";

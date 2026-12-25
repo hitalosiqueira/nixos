@@ -84,7 +84,7 @@
         };
         lualine = {
           enable = true;
-          settings.options.theme = "catppuccin";
+          settings.options.theme = "catppuccin-nvim";
         };
         nvim-autopairs.enable = true;
         nvim-surround.enable = true;

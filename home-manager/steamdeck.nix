@@ -35,6 +35,12 @@ let
         stream [app] [--lan|--tailscale] [--gui] [--no-stop] [--no-gamemode]
                             Start Sunshine on Deck, launch Moonlight (auto LAN vs Tailscale,
                             under GameMode when available), and stop Sunshine on exit (default app: Desktop)
+        sunshine <on|off|enable|disable|status>
+                            Control Sunshine on Deck (enable for standalone Galaxy Tab S7+ streaming)
+        second-screen <start|stop|toggle|status> [--res WxH] [--fps N] [--pos right|left|above|below]
+                            Manage extended 2nd monitor on Deck Desktop Mode for Galaxy Tab S7+
+        emu <status|push <sys> <files...>|push-bios <files...>|dualscreen>
+                            Inspect EmuDeck library, push owned dumps/BIOS, or check dual-screen setup
         status              Show Steam Deck health (OS, battery, storage, services, DNS, Flatpaks)
         sync-pair           Auto-pair Syncthing between hsiq and Steam Deck (Tailscale-only)
         harvest             Trigger immediate Ludusavi save + screenshot harvest on Deck
@@ -392,6 +398,147 @@ let
         wakeonlan "$mac"
       }
 
+      cmd_sunshine() {
+        case "''${1:-status}" in
+          on|start)
+            ssh "$DECK_SSH_HOST" 'systemctl --user start sunshine.service'
+            echo "Sunshine started on $DECK_SSH_HOST."
+            ;;
+          off|stop)
+            ssh "$DECK_SSH_HOST" 'systemctl --user stop sunshine.service'
+            echo "Sunshine stopped on $DECK_SSH_HOST."
+            ;;
+          enable)
+            ssh "$DECK_SSH_HOST" 'systemctl --user enable --now sunshine.service'
+            echo "Sunshine enabled at boot on $DECK_SSH_HOST (ready for standalone tablet Moonlight)."
+            ;;
+          disable)
+            ssh "$DECK_SSH_HOST" 'systemctl --user disable --now sunshine.service'
+            echo "Sunshine disabled at boot and stopped on $DECK_SSH_HOST."
+            ;;
+          status)
+            ssh "$DECK_SSH_HOST" 'printf "sunshine.service: %s (enabled: %s)\n" "$(systemctl --user is-active sunshine.service 2>/dev/null || true)" "$(systemctl --user is-enabled sunshine.service 2>/dev/null || true)"'
+            ;;
+          -h|--help)
+            echo "Usage: deck sunshine <on|off|enable|disable|status>"
+            ;;
+          *)
+            echo "Usage: deck sunshine <on|off|enable|disable|status>" >&2
+            return 1
+            ;;
+        esac
+      }
+
+      cmd_second_screen() {
+        local sub="''${1:-status}"
+        if [[ "$sub" == "-h" || "$sub" == "--help" ]]; then
+          echo "Usage: deck second-screen <start|stop|toggle|status> [--res 1920x1200] [--fps 60] [--pos right|left|above|below]"
+          return 0
+        fi
+        # shellcheck disable=SC2029
+        ssh "$DECK_SSH_HOST" "\$HOME/.local/bin/deck-second-screen $(printf '%q ' "$@")"
+      }
+
+      cmd_emu() {
+        local sub="''${1:-status}"
+        if [[ "$sub" == "-h" || "$sub" == "--help" ]]; then
+          cat <<'EOF'
+      Usage: deck emu <command>
+
+      Commands:
+        status                      Show EmuDeck ROM counts, BIOS count, free space, and emulators
+        push <system> <files...>    Transfer owned ROM/disc dumps into EmuDeck roms/<system>/
+                                    (systems: wii, wiiu, switch, nds, n3ds, gc, gba, gb, gbc,
+                                     snes, nes, n64, psx, ps2, psp, dreamcast, megadrive, saturn, arcade)
+        push-bios <files...>        Transfer firmware/keys/BIOS dumps into EmuDeck bios/
+        dualscreen                  Show dual-screen emulator status & quick launch guide
+      EOF
+          return 0
+        fi
+        shift || true
+
+        detect_remote_emu_root() {
+          ssh "$DECK_SSH_HOST" 'bash -s' <<'EMU_ROOT_EOF'
+          shopt -s nullglob
+          for d in /run/media/deck/*/Emulation "$HOME/Emulation"; do
+            if [[ -d "$d" ]]; then
+              printf '%s\n' "$d"
+              exit 0
+            fi
+          done
+          exit 1
+      EMU_ROOT_EOF
+        }
+
+        case "$sub" in
+          status)
+            ssh "$DECK_SSH_HOST" 'if [[ -x "$HOME/.local/bin/deck-emu-check" ]]; then "$HOME/.local/bin/deck-emu-check"; else echo "deck-emu-check not found; run: nix run ~/nixos#steamdeck-setup -- steamdeck" >&2; exit 1; fi'
+            ;;
+          push)
+            if [[ $# -lt 2 ]]; then
+              echo "Usage: deck emu push <system> <files...>" >&2
+              return 1
+            fi
+            local sys="$1"
+            shift
+            case "$sys" in
+              wii|wiiu|switch|nds|n3ds|gc|gba|gb|gbc|snes|nes|n64|psx|ps2|psp|dreamcast|megadrive|saturn|arcade) ;;
+              *)
+                echo "Error: unknown EmuDeck system '$sys' (run 'deck emu --help' for valid systems)." >&2
+                return 1
+                ;;
+            esac
+            local root
+            root="$(detect_remote_emu_root)" || {
+              echo "Error: no Emulation/ folder found on $DECK_SSH_HOST (install EmuDeck first)." >&2
+              return 1
+            }
+            local dst="''${root}/roms/''${sys}/"
+            echo "==> Pushing $# item(s) to ''${DECK_SSH_HOST}:''${dst}..."
+            # shellcheck disable=SC2029
+            ssh "$DECK_SSH_HOST" "mkdir -p $(printf '%q' "$dst")"
+            rsync -avh --progress --partial "$@" "''${DECK_SSH_HOST}:''${dst}"
+            ;;
+          push-bios)
+            if [[ $# -lt 1 ]]; then
+              echo "Usage: deck emu push-bios <files...>" >&2
+              return 1
+            fi
+            local root
+            root="$(detect_remote_emu_root)" || {
+              echo "Error: no Emulation/ folder found on $DECK_SSH_HOST (install EmuDeck first)." >&2
+              return 1
+            }
+            local dst="''${root}/bios/"
+            echo "==> Pushing $# BIOS/key file(s) to ''${DECK_SSH_HOST}:''${dst}..."
+            # shellcheck disable=SC2029
+            ssh "$DECK_SSH_HOST" "mkdir -p $(printf '%q' "$dst")"
+            rsync -avh --progress --partial "$@" "''${DECK_SSH_HOST}:''${dst}"
+            ;;
+          dualscreen)
+            ssh "$DECK_SSH_HOST" 'bash -s' <<'EMU_DS_EOF'
+      if [[ -x "$HOME/.local/bin/deck-second-screen" ]]; then
+        "$HOME/.local/bin/deck-second-screen" status
+      fi
+      echo ""
+      if [[ -x "$HOME/.local/bin/deck-emu-check" ]]; then
+        "$HOME/.local/bin/deck-emu-check"
+      fi
+      EMU_DS_EOF
+            echo ""
+            echo "Dual-screen Wii U / DS / 3DS quick flow:"
+            echo "  1. Switch Deck to Desktop Mode:       deck mode desktop"
+            echo "  2. Start extended 2nd screen:         deck second-screen start --res 1920x1200"
+            echo "     (or launch 'Tablet Extended Monitor' / 'Cemu Dual Screen (Wii U)' in Moonlight on Galaxy Tab S7+)"
+            echo "  3. In Cemu: Options -> Separate GamePad View -> drag GamePad window onto extended screen (S Pen touch works via Moonlight)."
+            ;;
+          *)
+            echo "Unknown emu subcommand: $sub (use 'deck emu --help')" >&2
+            return 1
+            ;;
+        esac
+      }
+
       cmd_vpn() {
         case "''${1:-status}" in
           on)
@@ -421,8 +568,11 @@ let
       shift
 
       case "$cmd" in
-        stream)    cmd_stream "$@" ;;
-        status)    cmd_status "$@" ;;
+        stream)        cmd_stream "$@" ;;
+        sunshine)      cmd_sunshine "$@" ;;
+        second-screen) cmd_second_screen "$@" ;;
+        emu)           cmd_emu "$@" ;;
+        status)        cmd_status "$@" ;;
         sync-pair) cmd_sync_pair "$@" ;;
         harvest)   cmd_harvest "$@" ;;
         mount)     cmd_mount "$@" ;;
@@ -468,6 +618,9 @@ in
     local -a commands
     commands=(
       'stream:Start Sunshine on Deck and launch Moonlight'
+      'sunshine:Control Sunshine service on Steam Deck (on/off/enable/disable/status)'
+      'second-screen:Toggle extended 2nd monitor on Deck Desktop Mode for Galaxy Tab S7+'
+      'emu:Inspect EmuDeck library, push owned dumps/BIOS, or check dual-screen setup'
       'status:Show Steam Deck health and SteamOS drift check'
       'sync-pair:Auto-pair Syncthing between hsiq and Steam Deck'
       'harvest:Trigger immediate Ludusavi, EmuDeck, and screenshot harvest'
@@ -496,6 +649,52 @@ in
           '--gui[Open Moonlight GUI instead of direct stream]' \
           '--no-stop[Keep Sunshine running after Moonlight exits]' \
           '--no-gamemode[Launch Moonlight without GameMode]'
+        ;;
+      sunshine)
+        local -a actions
+        actions=(
+          'on:Start Sunshine now'
+          'off:Stop Sunshine now'
+          'enable:Enable Sunshine at boot for standalone tablet streaming'
+          'disable:Disable Sunshine at boot and stop it'
+          'status:Show Sunshine active/enabled state'
+        )
+        _describe 'sunshine action' actions
+        ;;
+      second-screen)
+        local -a actions
+        actions=(
+          'start:Start extended second monitor for Galaxy Tab S7+'
+          'stop:Stop extended second monitor and restore Sunshine'
+          'toggle:Toggle extended second monitor'
+          'status:Show display session, outputs, and Sunshine status'
+        )
+        if (( CURRENT == 3 )); then
+          _describe 'second-screen action' actions
+        else
+          _arguments \
+            '--res=[Target resolution]:res:(1920x1200 1280x800 2560x1600 1920x1080)' \
+            '--fps=[Refresh rate]:fps:(60 90 120)' \
+            '--pos=[Relative position]:pos:(right left above below)'
+        fi
+        ;;
+      emu)
+        local -a actions
+        actions=(
+          'status:Show EmuDeck ROM counts, BIOS count, and installed emulators'
+          'push:Transfer owned ROM/disc dumps into EmuDeck roms/<system>/'
+          'push-bios:Transfer BIOS/firmware/key files into EmuDeck bios/'
+          'dualscreen:Check dual-screen display & emulator readiness'
+        )
+        if (( CURRENT == 3 )); then
+          _describe 'emu action' actions
+        elif [[ "$words[3]" == "push" && CURRENT == 4 ]]; then
+          local -a systems
+          systems=(wii wiiu switch nds n3ds gc gba gb gbc snes nes n64 psx ps2 psp dreamcast megadrive saturn arcade)
+          _describe 'EmuDeck system' systems
+        else
+          _files
+        fi
         ;;
       mode)
         local -a modes

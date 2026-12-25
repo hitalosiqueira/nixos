@@ -18,21 +18,24 @@ let
       VAULT=0
       DECK=0
       PHONE=0
+      TABLET=0
       for arg in "$@"; do
         case "$arg" in
           --full) FULL=1 ;;
           --vault) VAULT=1 ;;
           --deck) DECK=1 ;;
           --phone) PHONE=1 ;;
+          --tablet) TABLET=1 ;;
           --all)
             FULL=1
             VAULT=1
             DECK=1
             PHONE=1
+            TABLET=1
             ;;
           -h|--help)
             cat <<'EOF'
-      Usage: syshealth [--full] [--vault] [--deck] [--phone] [--all]
+      Usage: syshealth [--full] [--vault] [--deck] [--phone] [--tablet] [--all]
 
       Read-only fleet & workstation health summary (kernel, Secure Boot, swap/zram,
       systemd units, backup timers, Syncthing freshness, Tailscale, and disk usage).
@@ -42,7 +45,8 @@ let
         --vault   Also query vault server health over SSH
         --deck    Also query Steam Deck health over SSH via 'deck status'
         --phone   Also query Pixel phone health via 'phone status'
-        --all     Enable --full, --vault, --deck, and --phone
+        --tablet  Also query Galaxy Tab S7+ health via 'tablet status'
+        --all     Enable --full, --vault, --deck, --phone, and --tablet
       EOF
             exit 0
             ;;
@@ -119,6 +123,16 @@ let
         PIXEL_COUNT="$(find "$PIXEL_DIR" -mindepth 1 -maxdepth 2 2>/dev/null | wc -l)"
         printf 'Pixel sync dir:     %s (%s entries)\n' "$PIXEL_DIR" "$PIXEL_COUNT"
       fi
+      TABLET_DIR="/home/${identity.username}/Sync/tablet"
+      if [ -d "$TABLET_DIR" ]; then
+        TABLET_COUNT="$(find "$TABLET_DIR" -mindepth 1 -maxdepth 2 2>/dev/null | wc -l)"
+        printf 'Tablet sync dir:    %s (%s entries)\n' "$TABLET_DIR" "$TABLET_COUNT"
+      fi
+      IPTV_DIR="/home/${identity.username}/Sync/iptv"
+      if [ -d "$IPTV_DIR" ]; then
+        IPTV_COUNT="$(find "$IPTV_DIR" -maxdepth 2 \( -name '*.m3u' -o -name '*.m3u8' \) 2>/dev/null | wc -l)"
+        printf 'IPTV playlists:     %s (%s playlists)\n' "$IPTV_DIR" "$IPTV_COUNT"
+      fi
       NOTES_DIR="/home/${identity.username}/Sync/notes"
       if [ -d "$NOTES_DIR" ]; then
         NOTES_TOTAL="$(find "$NOTES_DIR" -name '*.md' ! -path '*/.obsidian/*' ! -path '*/.trash/*' 2>/dev/null | wc -l)"
@@ -174,7 +188,10 @@ let
             echo "Kernel:  OK ($(uname -r))"
           fi
           echo "Disk /:  $(df -h / --output=used,size,pcent | tail -n 1 | tr -s " ")"
-          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding adguardhome bitron-gate smartd; do
+          if [ -d /srv/media ]; then
+            echo "Media:   $(du -sh /srv/media 2>/dev/null | awk "{print \$1}") (/srv/media)"
+          fi
+          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding adguardhome bitron-gate jellyfin seerr sonarr radarr bazarr prowlarr qbittorrent smartd; do
             if systemctl cat "$svc.service" >/dev/null 2>&1; then
               printf "%-16s %s\n" "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
             fi
@@ -195,6 +212,14 @@ let
           phone status || true
         else
           echo "phone CLI not found on PATH"
+        fi
+      fi
+      if [ "$TABLET" -eq 1 ]; then
+        section "Galaxy Tab S7+"
+        if command -v tablet >/dev/null 2>&1; then
+          tablet status || true
+        else
+          echo "tablet CLI not found on PATH"
         fi
       fi
     '';

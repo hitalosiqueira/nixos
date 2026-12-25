@@ -7,7 +7,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ## Hosts
 
 - **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
-- **`vault`** — Headless server running Vaultwarden, self-hosted `ntfy`, Atuin sync, Miniflux RSS, Linkding bookmarks, and AdGuard Home DNS adblocker behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite + PostgreSQL + app-state Restic backups, an always-on Tailscale-only Syncthing peer, scheduled house chore reminders, Tailscale exit-node routing, and Tailscale-only key-only SSH.
+- **`vault`** — Headless server running Vaultwarden, self-hosted `ntfy`, Atuin sync, Miniflux RSS, Linkding bookmarks, AdGuard Home DNS adblocker (with LAN `.home` DNS rewrites), and the home media stack (Jellyfin w/ AMD Vega VA-API transcoding, Seerr requests, and Tailscale-only Sonarr/Radarr/Bazarr/Prowlarr + opt-in qBittorrent) behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`) & LAN HTTP (`media.home`, `requests.home`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite + PostgreSQL + app-state Restic backups (excluding `/srv/media`), an always-on Tailscale-only Syncthing peer, scheduled house chore reminders, Tailscale exit-node routing, and Tailscale-only key-only SSH.
 
 ## Features
 
@@ -21,27 +21,32 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - **Ephemeral Anonymous VMs (`anon-vm`)**: Opt-in RAM-only (`tmpfs` root) NixOS QEMU/KVM VM (`workstation.anonVm.enable`, enabled on `hsiq`) mounting an isolated, read-only zstd SquashFS store image (never exposing the host `/nix/store`), enforcing Tor on all guest TCP/DNS via fail-closed `nftables` (blocking clearnet, UDP, IPv6, RFC1918, and Tailscale), with an unprivileged `anon` user, minimal `labwc` + Tor Browser GUI, `--headless` serial CLI mode, `--offline` hardware airgap (`-nic none`), and opt-in `--share`/`--share-rw` directory mounting.
 - **Self-Hosted Tailscale Services (`vault`)**:
   - **Vaultwarden** (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served at `https://vault.tail04b7a1.ts.net` (`:443`) via Caddy with security headers.
-  - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL), **AdGuard Home DNS adblocker** (`modules/adguardhome.nix`, strictly declarative `mutableSettings = false`, Cloudflare + Quad9 DoT upstreams, AdGuard DNS + HaGeZi Multi PRO blocklists, LAN + Tailscale DNS on `:53`, Tailscale-only Web UI `https://vault.tail04b7a1.ts.net:8447` → `127.0.0.1:3000`), and opt-in **Bitron gate intercom gateway** (`modules/bitron-gate.nix`, `https://vault.tail04b7a1.ts.net:8448` → `127.0.0.1:8090`, Noise-encrypted ESPHome Native API bridge with Bearer auth, cooldown, Ring-to-Open arming, and `ntfy` ring alerts).
+  - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL), **AdGuard Home DNS adblocker** (`modules/adguardhome.nix`, strictly declarative `mutableSettings = false`, Cloudflare + Quad9 DoT upstreams, AdGuard DNS + HaGeZi Multi PRO blocklists, declarative LAN `rewrites`, LAN + Tailscale DNS on `:53`, Tailscale-only Web UI `https://vault.tail04b7a1.ts.net:8447` → `127.0.0.1:3000`), opt-in **Bitron gate intercom gateway** (`modules/bitron-gate.nix`, `https://vault.tail04b7a1.ts.net:8448` → `127.0.0.1:8090`, Noise-encrypted ESPHome Native API bridge with Bearer auth, cooldown, Ring-to-Open arming, and `ntfy` ring alerts), and **Home Media Stack** (`modules/media-server.nix`: **Jellyfin** with AMD Radeon Vega VA-API hardware transcoding on `/dev/dri/renderD128` + `/srv/media/iptv` symlink to synced IPTV playlists on Tailscale `:8449` and LAN `http://media.home`/`:8096`/`7359/udp`, **Seerr** request portal on `:8450` and LAN `http://requests.home`, Tailscale-only **Sonarr** `:8451`, **Radarr** `:8452`, **Bazarr** `:8453`, **Prowlarr** `:8454`, and opt-in **qBittorrent** `:8455` kept disabled by default until routed through a VPN, all sharing TRaSH Guides SGID `2775` `/srv/media` for atomic hardlinks).
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
-  - Firewall allows HTTPS (`443`, `8443–8448` when enabled), key-only SSH (`22`), and Syncthing (`22000`) on `tailscale0` only, plus DNS (`53/tcp+udp`) for LAN and Tailscale clients.
+  - Firewall allows HTTPS (`443`, `8443–8455` when enabled), key-only SSH (`22`), and Syncthing (`22000`) on `tailscale0` only, plus DNS (`53/tcp+udp`), LAN HTTP (`80/tcp` for `media.home` / `requests.home`), and Jellyfin LAN streaming/discovery (`8096/tcp`, `7359/udp`) for home Wi-Fi clients.
   - Always-on Tailscale-only Syncthing peer (`modules/syncthing-vault.nix`, localhost-only GUI `127.0.0.1:8384`, declaratively locked down with relays/global & local discovery/NAT/usage reporting disabled, systemd-hardened) so `hsiq`, Steam Deck, and Pixel can sync asynchronously.
-  - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) covering `/var/backup/vaultwarden`, daily `zstd`-compressed PostgreSQL dumps (`/var/backup/postgresql` for Atuin, Miniflux, and Linkding), `/var/lib/linkding`, and `/var/lib/ntfy-sh`, with automated integrity checks (`--read-data-subset=10%`) and monthly automated `restic-vaultwarden-verify` restore-drill timer (with SQLite `PRAGMA integrity_check` and push failure alerts) managed via `sops-nix` (`modules/vault-backup.nix`).
-  - Push failure alerts when `vaultwarden`, `caddy`, `postgresql`, `postgresqlBackup`, `ntfy-sh`, `atuin`, `miniflux`, `linkding`, `adguardhome`, `syncthing`, `chore-reminders-*`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
+  - Sandboxed off-site encrypted Restic backups to Google Drive (`rclone` with `drive.file` scope) covering `/var/backup/vaultwarden`, daily `zstd`-compressed PostgreSQL dumps (`/var/backup/postgresql` for Atuin, Miniflux, and Linkding), `/var/lib/linkding`, `/var/lib/ntfy-sh`, and lightweight media metadata/DBs (Jellyfin `config`/`data`, Seerr, Sonarr, Radarr, Bazarr, Prowlarr — strictly excluding `/srv/media`, caches, and transcodes), with automated integrity checks (`--read-data-subset=10%`) and monthly automated `restic-vaultwarden-verify` restore-drill timer (with SQLite `PRAGMA integrity_check` and push failure alerts) managed via `sops-nix` (`modules/vault-backup.nix`).
+  - Push failure alerts when `vaultwarden`, `caddy`, `postgresql`, `postgresqlBackup`, `ntfy-sh`, `atuin`, `miniflux`, `linkding`, `adguardhome`, `jellyfin`, `seerr`, `sonarr`, `radarr`, `bazarr`, `prowlarr`, `qbittorrent`, `syncthing`, `chore-reminders-*`, `smartd`, or backup services fail, `smartd` NVMe disk health alerts, and a weekly health heartbeat checking service status, live Restic snapshot age, root disk threshold, and escalating pending kernel reboots (`modules/vault-alerts.nix`).
 - **Workstation Backups & Health (`hsiq`)**:
-  - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`, `~/Sync/pixel`, `~/Sync/notes`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, monthly automated `restic-workstation-verify` canary restore-drill timer, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
-  - Unified `syshealth` fleet dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--all`) checking local kernel/Secure Boot/swap/battery/services/Syncthing harvest freshness/Obsidian vault counts alongside `vault` (including PostgreSQL, `ntfy-sh`, Atuin, Miniflux, Linkding, AdGuard Home), Steam Deck, and Pixel status.
+  - Sandboxed daily off-site encrypted Restic backups (idle CPU/IO priority) of essential keys/configs (`~/.ssh`, `~/.gnupg`, `~/.yubico`, `~/.config/sops`, `~/.local/share/atuin`, `/var/lib/sbctl`) and user directories (`~/Documents`, `~/Pictures`, `~/Projects`, `~/workspace`, `~/Sync/steamdeck`, `~/Sync/pixel`, `~/Sync/tablet`, `~/Sync/iptv`, `~/Sync/notes`) to Google Drive (`rclone:gdrive:hsiq-restic`) with `--read-data-subset=5%` integrity checks, monthly automated `restic-workstation-verify` canary restore-drill timer, `smartd` NVMe health alerts, a weekly backup freshness check, and `ntfy.sh` failure alerts (`modules/workstation-backup.nix`, `secrets/hsiq.yaml`).
+  - Unified `syshealth` fleet dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--tablet`, `--all`) checking local kernel/Secure Boot/swap/battery/services/Syncthing harvest freshness/Obsidian vault & IPTV counts alongside `vault` (including PostgreSQL, `ntfy-sh`, Atuin, Miniflux, Linkding, AdGuard Home), Steam Deck, Pixel, and Galaxy Tab S7+ status.
   - Hardware battery conservation (`workstation.laptop.batteryConservation.enable`, ~80% `Long_Life` cap via `udev` on Lenovo `BAT0`, with `battery-mode [status|conservation|full]` toggle) and zero-idle-CPU PipeWire `rnnoise` virtual microphone (`"Noise Canceling Microphone"`).
   - `earlyoom` enabled alongside `zramSwap` (with unencrypted disk swap disabled on `hsiq`) to keep the desktop responsive under heavy memory pressure without spilling RAM to unencrypted disk.
 - **Steam Deck (SteamOS) Integration (`hsiq` & `vault`)**:
-  - Update-proof SteamOS provisioning via `nix run ~/nixos#steamdeck-setup` (never disables `steamos-readonly`): installs `lib/identity.nix` SSH keys, static Tailscale in `/var/opt/tailscale` (with MagicDNS + `PATH`), lingered Syncthing user service in `~/.local/bin/syncthing` (runs in Game Mode too), declarative Flatpaks (`Sunshine`, `Bitwarden`, `Deskflow`, `ProtonUp-Qt`, `Flatseal`), on-demand Sunshine with Desktop Mode display prep hooks, daily Ludusavi + EmuDeck saves/BIOS + Steam screenshot harvesting (`deck-harvest.timer` → `~/Sync/steamdeck`, with `.last-harvest` freshness monitored by `hsiq`), and portable `$HOME` CLI/tmux dotfiles (`rg`, `fd`, `fzf`, `zoxide`, `btop`, Catppuccin Mocha `~/.tmux.conf`).
-  - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
+  - Update-proof SteamOS provisioning via `nix run ~/nixos#steamdeck-setup` (never disables `steamos-readonly`): installs `lib/identity.nix` SSH keys, static Tailscale in `/var/opt/tailscale` (with MagicDNS + `PATH`), lingered Syncthing user service in `~/.local/bin/syncthing` (runs in Game Mode too), declarative Flatpaks (`Sunshine`, `Bitwarden`, `Deskflow`, `VLC`, `ProtonUp-Qt`, `Flatseal`), standalone Sunshine toggle (`deck-stream-toggle` + `.desktop`), extended tablet second-monitor manager (`deck-second-screen` + `.desktop` + Sunshine `apps.json` profiles for `Desktop`, `Tablet Extended Monitor`, and `Cemu Dual Screen (Wii U)`), daily Ludusavi + EmuDeck saves/BIOS + Steam screenshot harvesting (`deck-harvest.timer` → `~/Sync/steamdeck`, with `.last-harvest` freshness monitored by `hsiq`), `deck-emu-check`, and portable `$HOME` CLI/tmux dotfiles (`rg`, `fd`, `fzf`, `zoxide`, `btop`, Catppuccin Mocha `~/.tmux.conf`).
+  - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck sunshine on|off|enable|disable|status`, `deck second-screen start|stop|toggle|status` (for Galaxy Tab S7+ extended 2nd screen), `deck emu status|push|push-bios|dualscreen` (EmuDeck retro library & owned physical dumps), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
   - Tailscale-only `Deskflow` KVM & clipboard sharing (`tailscale0:24800`), declarative `steamdeck` SSH host config, and off-site encrypted Restic backups of `~/Sync/steamdeck` via `hsiq` with zero credentials on the Deck.
-- **Android / Pixel 9 Pro XL Integration (`hsiq`)**:
-  - KDE Connect (`workstation.kdeconnect.enable`, scoped to `tailscale0` on `hsiq` via `tailscaleOnly = true`, with declarative `kdeconnect-sync-peers` in `home-manager/kdeconnect.nix` resolving Tailscale peer IPs into `customDevices` on login & rebuild) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops over Tailscale.
-  - Unified `phone` CLI (`home-manager/phone.nix`) + Vicinae entry (`Mirror Pixel 9 Pro XL`) for USB & wireless `scrcpy` mirroring (with Avahi mDNS `_adb-tls-connect._tcp` auto-discovery and `--tailscale` fallback), `phone webcam` (`v4l2loopback` at `/dev/video10`, `"Pixel Webcam"` via `workstation.phoneWebcam.enable`), ADB pairing/connect, `push`/`pull`, screenshots, and status, plus `~/Sync/pixel` covered by Syncthing and Restic backups.
+- **Android Fleet Integration (`Pixel 9 Pro XL` & `Galaxy Tab S7+`)**:
+  - KDE Connect (`workstation.kdeconnect.enable`, scoped to `tailscale0` on `hsiq` via `tailscaleOnly = true`, with declarative `kdeconnect-sync-peers` in `home-manager/kdeconnect.nix` resolving Tailscale peer IPs for `pixel-9-pro-xl`, `tab-s7-de-hitalo`, and `steamdeck` into `customDevices` on login & rebuild) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops over Tailscale.
+  - Shared multi-device ADB-isolated Android CLI builder (`home-manager/lib/mk-android-cli.nix`, serial-pinned `-s` so Pixel and Galaxy Tab S7+ never collide) providing `phone` (`home-manager/phone.nix`) and `tablet` (`home-manager/tablet.nix`) CLIs + Vicinae entries (`Mirror Pixel 9 Pro XL`, `Mirror Galaxy Tab S7+`) for USB & wireless `scrcpy` mirroring (Avahi mDNS + `--tailscale`), `phone webcam` (`v4l2loopback` `/dev/video10`), ADB `pair`/`connect`/`disconnect`, `push`/`pull`, `screenshot`, `status`, and `sync-pair` (`~/Sync/pixel` & `~/Sync/tablet`, both backed up via Restic).
+- **Cross-Device IPTV (`VLC` + Tailscale Syncthing)**:
+  - Declarative `vlc` on `hsiq` (`home-manager/iptv.nix`, preserving `mpv` for local video MIME defaults) and `org.videolan.VLC` Flatpak on Steam Deck, paired with the `iptv` CLI (`list`, `play`, `channel` fuzzy picker, `fetch`, `refresh`, `sync-pair`, `sync-status`) syncing `.m3u`/`.m3u8` playlists in `~/Sync/iptv` across `hsiq`, `vault`, Galaxy Tab S7+, Pixel 9 Pro XL, and Steam Deck (and exposed directly to Jellyfin at `/srv/media/iptv`).
+- **Home Cinema, Media Ingestion & Android TV Projector (`hsiq` & `vault`)**:
+  - Native `jellyfin-desktop` (`jf` alias) + `yt-dlp` and the Zsh-completed `media` CLI (`home-manager/media.nix`: `status`, `push`, `yt`, `playlist add|list|remove|sync|stop`, `iptv`, `open`, `scan`) for uploading local files, tracking auto-synced YouTube audio/video playlists (`vault-yt-sync.timer` every 2h into `/srv/media/library/{music,clips}` with `--max` sliding window and automatic Jellyfin watched-file pruning), and triggering Jellyfin library refreshes.
+  - Android TV / Google TV wireless ADB `projector` CLI (`home-manager/projector.nix`: `setup`, `pair`, `connect`/`disconnect`, `on`/`off`/`power`, `movie` one-command Movie Night scene + Vicinae `Projector Movie Night` launcher, `launch`, `input`, `key`, `vol`, `text`, `install`, `status`; aliases `proj`, `movie-night`).
 - **Knowledge Base & Obsidian Vault (`hsiq` & `vault`)**:
-  - Declarative Obsidian (`programs.obsidian` + CLI) managing a **Hybrid PARA + Learnings** vault at `~/Sync/notes` (`00-Inbox`, `10-Projects`, `20-Learnings`, `30-Areas` including `House.md`, `40-Archive`, `Daily`, `Weekly`, `Templates`) with Catppuccin Mocha styling, Vim mode, native Obsidian Bases dashboards (`Home.md` + `Dashboards.base`), non-destructive template seeding, `.stignore` isolating Nix-managed `.obsidian/` symlinks for clean Syncthing sync to `vault` & Pixel, daily Restic backups, Plasma workspace 4 placement, and always-on `ntfy.sh` daily/weekly house chore reminders on `vault` (`modules/chore-reminders.nix`).
-  - Quick-capture `note` CLI (`home-manager/obsidian.nix`, Zsh tab-completed, aliases `ni`/`np`/`nl`/`nd`/`nw`/`nc`/`ns`/`notes`) for capturing ideas, projects, learnings, daily bullets, weekly schedules/chores, listing inbox items, `rg`+`fzf`+`bat` vault search, and Tailscale-only Syncthing pairing/status (`note sync-pair vault`, `note sync-pair pixel <device-id>`, `note sync-status`), paired with NixVim `obsidian.nvim` (`<leader>o*` keymaps, Telescope search, and built-in `obsidian-ls` wikilink completion).
+  - Declarative Obsidian (`programs.obsidian` + CLI) managing a **Hybrid PARA + Learnings** vault at `~/Sync/notes` (`00-Inbox`, `10-Projects`, `20-Learnings`, `30-Areas` including `House.md`, `40-Archive`, `Daily`, `Weekly`, `Templates`) with Catppuccin Mocha styling, Vim mode, native Obsidian Bases dashboards (`Home.md` + `Dashboards.base`), non-destructive template seeding, `.stignore` isolating Nix-managed `.obsidian/` symlinks for clean Syncthing sync to `vault`, Pixel & Galaxy Tab S7+ (and isolated from Steam Deck via `note sync-unpair`), daily Restic backups, Plasma workspace 4 placement, and always-on `ntfy.sh` daily/weekly house chore reminders on `vault` (`modules/chore-reminders.nix`).
+  - Quick-capture `note` CLI (`home-manager/obsidian.nix`, Zsh tab-completed, aliases `ni`/`np`/`nl`/`nd`/`nw`/`nc`/`ns`/`notes`) for capturing ideas, projects, learnings, daily bullets, weekly schedules/chores, listing inbox items, `rg`+`fzf`+`bat` vault search, and Tailscale-only Syncthing pairing/unpairing/status (`note sync-pair vault|pixel|tablet`, `note sync-unpair <peer>`, `note sync-status`), paired with NixVim `obsidian.nvim` (`<leader>o*` keymaps, Telescope search, and built-in `obsidian-ls` wikilink completion).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
   - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_note`, `_phone`, `_syshealth`, `_tmux-sessionizer`, `_usb`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, global `.gitignore`, declarative `gh` (SSH protocol), declarative `lazygit` (Catppuccin Mocha + `delta` pager), `lazydocker` (wired to rootless Podman's user socket via `DOCKER_HOST`), `atuin` (encrypted `Ctrl-R` shell history syncing to `https://vault.tail04b7a1.ts.net:8444`), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `xh`, `doggo`, `mtr`, `duf`, `dust`, `shfmt`, `ffmpeg`, and `btop`.
@@ -80,6 +85,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── chore-reminders.nix         # Opt-in sandboxed daily & weekly ntfy.sh house chore reminders read from synced Obsidian vault (`vault`)
 │   ├── common.nix                  # Shared Nix settings, weekly GC, fstrim, journald cap, zramSwap, nftables, sysctl hardening, DNS-over-TLS, nvd diff, Avahi, Tailscale
 │   ├── linkding.nix                # Opt-in Tailscale-only Linkding bookmark manager behind Caddy (`:8446`, PostgreSQL)
+│   ├── media-server.nix            # Opt-in home media stack: Jellyfin (AMD Vega VA-API + LAN media.home/:8096 + :8449), Seerr (:8450 + requests.home), Sonarr/Radarr/Bazarr/Prowlarr (:8451-8454), opt-in qBittorrent (:8455) & `/srv/media`
 │   ├── miniflux.nix                # Opt-in Tailscale-only Miniflux RSS reader behind Caddy (`:8445`, PostgreSQL)
 │   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy alert module (`vault`, `hsiq`)
 │   ├── ntfy-server.nix             # Opt-in Tailscale-only self-hosted ntfy push notification server behind Caddy (`:8443`)
@@ -112,6 +118,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ├── tests/
 │   ├── anon-vm.nix                 # NixOS VM integration test for ephemeral tmpfs root, unprivileged anon user, IPv6 disable, Tor listeners & fail-closed nftables
 │   ├── vault.nix                   # NixOS VM integration test for Vaultwarden, ntfy, Atuin, Miniflux, Linkding, AdGuard Home, chore-reminders, Caddy, SSH, firewall, sysctl/exit-node, heartbeat & PostgreSQL/Restic backup/restore
+│   ├── vault-media.nix             # NixOS VM integration test for Jellyfin, Seerr, *arr, LAN HTTP/AdGuard rewrites, firewall isolation, /srv/media hardlinks/IPTV symlink & Restic exclusion
 │   ├── workstation.nix             # NixOS VM integration test for workstation Brave policies, USBGuard, PAM U2F, sysctl, sudo, resolved, syshealth & Syncthing/Deskflow (tailscale0 firewall)
 │   └── workstation-backup.nix      # NixOS VM integration test for workstation Restic backup/restore, exclusions & freshness alerts
 ├── hosts/
@@ -138,21 +145,27 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     ├── git/                        # Portable Git UX (exported as homeModules.git; identity/signing opt-in for `hsiq`)
     │   ├── default.nix             # Opt-in Home Manager module (myGit.enable, myGit.enablePersonalIdentity)
     │   └── config.nix              # Shared identity-free Git defaults, ignores, delta & lazygit (Catppuccin Mocha)
+    ├── iptv.nix                    # Cross-device VLC + `iptv` CLI (list/play/channel/fetch/refresh/sync-pair) & ~/Sync/iptv playlists
     ├── kdeconnect.nix              # Declarative Tailscale peer IP sync (`kdeconnect-sync-peers`) for tailscaleOnly KDE Connect
     ├── kitty/                      # Portable Kitty setup (exported as homeModules.kitty & packages.<system>.kitty)
     │   ├── default.nix             # Opt-in Home Manager module (myKitty.enable)
     │   └── config.nix              # Shared Catppuccin Mocha Kitty config, wrapped binary & `kitty-sync-config` helper
+    ├── lib/
+    │   └── mk-android-cli.nix      # Shared serial-isolated Android CLI builder (scrcpy, ADB, Syncthing) for `phone` & `tablet`
+    ├── media.nix                   # `jellyfin-desktop`, `yt-dlp`, and `media` CLI (`status`, `push`, `yt`, `iptv`, `open`, `scan`) + Zsh completion
     ├── mpv.nix                     # Wayland hardware-accelerated mpv (uosc, thumbfast, mpris) & video XDG MIME defaults
     ├── obsidian.nix                # Declarative Obsidian vault (`~/Sync/notes`), Catppuccin Mocha CSS, PARA+Learnings templates/Bases, `note` CLI & Zsh completion
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
-    ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror & v4l2loopback webcam, ADB pair/push/pull/screenshot), Vicinae entry & Zsh completion
+    ├── phone.nix                   # Pixel 9 Pro XL `phone` CLI (USB/wireless scrcpy mirror, webcam, ADB, sync-pair), Vicinae entry & Zsh completion
     ├── plasma.nix                  # KDE Plasma 6 multi-monitor workflow, panels, workspace indicator plasmoid, sticky-laptop-screen KWin script, displays CLI, Night Light, rotating wallpapers & kscreenlocker
+    ├── projector.nix               # Android TV / Google TV wireless ADB `projector` CLI (`setup`, `movie`, `launch`, `input`, `key`, `vol`, `text`, `status`), Vicinae Movie Night entry & Zsh completion
     ├── shell/                      # Portable Zsh + Catppuccin CLI layer (exported as homeModules.shell & packages.<system>.shell)
     │   ├── default.nix             # Opt-in Home Manager module (myShell.enable, Atuin sync, personal aliases, Podman socket)
     │   └── config.nix              # Shared Catppuccin Mocha themes, Zsh history, hardened tmux auto-attach, 19 CLIs & portable `init.zsh`
     ├── skills/                     # Global Antigravity skills (`learn-anything`, `commit-message`, `vault-projects`) linked into `~/.gemini/config/skills/`
     ├── ssh.nix                     # SSH agent and GitHub/vault/steamdeck host config (YubiKey ed25519-sk + fallback)
-    ├── steamdeck.nix               # Unified `deck` CLI (stream/status/sync-pair/harvest/mount/mode/vpn), Deskflow, Moonlight & Vicinae entry
+    ├── steamdeck.nix               # Unified `deck` CLI (stream/sunshine/second-screen/emu/status/sync-pair/harvest/mount/mode/vpn), Deskflow, Moonlight & Vicinae entry
+    ├── tablet.nix                  # Galaxy Tab S7+ `tablet` CLI (serial-isolated scrcpy mirror, ADB, sync-pair), Vicinae entry & Zsh completion
     ├── tmux/                       # Portable Tmux + agy sessionizer (exported as homeModules.tmux & packages.<system>.tmux)
     │   ├── default.nix             # Opt-in Home Manager module (myTmux.enable) & Zsh completion
     │   ├── config.nix              # Shared Catppuccin Mocha Tmux config, plugins, wrapped binary & sessionizer bundle (`ts`/`ta`)
@@ -227,6 +240,9 @@ All `vault` services are served over Tailscale HTTPS via Caddy (`tailscale0` onl
 | Linkding (bookmarks) | `https://vault.tail04b7a1.ts.net:8446` | `ssh -t vault 'sudo linkding-manage createsuperuser'` |
 | AdGuard Home (DNS UI) | `https://vault.tail04b7a1.ts.net:8447` | Declarative (`mutableSettings = false`); point router DHCP DNS & Tailscale Global Nameserver to `vault` |
 | Bitron Gate API (opt-in) | `https://vault.tail04b7a1.ts.net:8448` | Flash `~/Projects/bitron-gate`, add `bitron/api_token` & `bitron/esphome_psk` to `secrets/vault.yaml`, set `services.vaultBitronGate.enable = true`, and `deploy-vault` |
+| Jellyfin (Media Server) | `https://vault.tail04b7a1.ts.net:8449` / `http://media.home` | Complete first-run wizard, add `/srv/media/library/{movies,tv,clips,home-videos}`, add Live TV M3U Tuner from `/srv/media/iptv/`, verify Vega VA-API with `ssh vault 'vainfo --display drm --device /dev/dri/renderD128'` |
+| Seerr (Media Requests) | `https://vault.tail04b7a1.ts.net:8450` / `http://requests.home` | Sign in with Jellyfin (`http://127.0.0.1:8096`) and connect Sonarr (`127.0.0.1:8989`) + Radarr (`127.0.0.1:7878`) |
+| Sonarr / Radarr / Bazarr / Prowlarr | `https://vault.tail04b7a1.ts.net:8451–8454` | Tailscale-only admin UIs; set root folders to `/srv/media/library/tv` & `/srv/media/library/movies` (qBittorrent on `:8455` stays opt-in disabled until a VPN tunnel is configured) |
 
 ### Format & Run Checks
 
@@ -235,6 +251,7 @@ nix fmt
 nix flake check # formatting, statix, deadnix, shellcheck, actionlint, sops, skills, bitron-gate-tests, plasma-shortcuts, nixvim-smoke, tmux-kitty-smoke, dev-env-smoke, cli-scripts, templates, deploy-rs
 # Run the NixOS VM integration tests:
 nix build --no-link ~/nixos#vault-test
+nix build --no-link ~/nixos#vault-media-test
 nix build --no-link ~/nixos#workstation-test
 nix build --no-link ~/nixos#workstation-backup-test
 nix build --no-link ~/nixos#anon-vm-test
@@ -525,29 +542,37 @@ myGit.enable = true;
    - **Exit Node (`vault`)**: Once `vault` is deployed, run `ssh hsiq@vault 'sudo tailscale set --advertise-exit-node'` and approve it in the Tailscale Admin Console. Then toggle `deck vpn on` / `deck vpn off` on hotel/public Wi-Fi.
    - **Vaultwarden**: Open `https://vault.tail04b7a1.ts.net` in the Deck browser or point the Bitwarden Flatpak at your self-hosted server URL.
 
-### Android / Pixel 9 Pro XL Integration
+### Android Fleet Integration (`Pixel 9 Pro XL` & `Galaxy Tab S7+`)
 
 1. **KDE Connect (Tailscale-only notifications, clipboard, battery, file drops)**:
-   - On `hsiq`, `workstation.kdeconnect.tailscaleOnly = true` restricts ports `1714–1764` to `tailscale0` so they are never exposed on untrusted Wi-Fi.
-   - Install **KDE Connect** on your phone, open **⋮ → Add devices by IP**, add `hsiq`'s Tailscale IP (`100.69.146.0`), pull down to refresh, and accept the pairing prompt in Plasma.
-2. **Wireless ADB, `phone mirror` & `phone webcam` (`scrcpy` + `v4l2loopback`)**:
-   - Enable **Settings → System → Developer options → Wireless debugging**, tap **Pair device with pairing code**, and run once on `hsiq`:
+   - On `hsiq`, `workstation.kdeconnect.tailscaleOnly = true` restricts ports `1714–1764` to `tailscale0` so they are never exposed on untrusted Wi-Fi, and `kdeconnect-sync-peers` registers `pixel-9-pro-xl`, `tab-s7-de-hitalo`, and `steamdeck`.
+   - Install **KDE Connect** on your Android device, open **⋮ → Add devices by IP**, add `hsiq`'s Tailscale IP (`100.69.146.0`), pull down to refresh, and accept the pairing prompt in Plasma.
+2. **Wireless ADB, `phone` & `tablet` CLIs (`scrcpy` + `v4l2loopback`, multi-device serial-isolated)**:
+   - Enable **Settings → Developer options → Wireless debugging**, tap **Pair device with pairing code**, and run once on `hsiq`:
      ```bash
-     phone pair <host:port> <6-digit-code>
+     phone pair <host:port> <6-digit-code>    # Pixel 9 Pro XL
+     tablet pair <host:port> <6-digit-code>   # Galaxy Tab S7+
      ```
-   - Connect, mirror, or stream the Pixel camera as a Linux webcam (`/dev/video10`, `"Pixel Webcam"` via `workstation.phoneWebcam.enable`):
+   - Connect, mirror, or stream the Pixel camera (`/dev/video10`, `"Pixel Webcam"`):
      ```bash
-     phone connect                # auto-discovers LAN mDNS (or --tailscale [port] away from home)
-     phone status
-     phone mirror                 # or Vicinae (Meta+D -> "Mirror Pixel 9 Pro XL"); supports --tailscale
-     phone webcam                 # streams Pixel camera to /dev/video10 (--facing=back|front, --size, --fps)
+     phone connect && phone mirror            # or Vicinae -> "Mirror Pixel 9 Pro XL"
+     phone webcam                             # streams Pixel camera to /dev/video10
+     tablet connect && tablet mirror          # or Vicinae -> "Mirror Galaxy Tab S7+"
+     tablet status                            # also included in syshealth --tablet / --all
      ```
-3. **Syncthing Media/File Sync (`~/Sync/pixel` + `vault` always-on peer)**:
-   - `~/Sync/pixel` on `hsiq` is pre-created and included in `workstationBackup.extraPaths`.
-   - `vault` runs an always-on Tailscale-only Syncthing peer so `hsiq`, Steam Deck, and Pixel can sync even when `hsiq` is asleep. Pair `vault`'s Syncthing GUI over an SSH tunnel:
+3. **Syncthing Sync (`~/Sync/pixel`, `~/Sync/tablet`, `~/Sync/notes`, `~/Sync/iptv` + `vault` always-on peer)**:
+   - Pair device folders, Obsidian notes, and cross-device VLC IPTV playlists over Tailscale-only Syncthing:
      ```bash
-     ssh -L 8385:127.0.0.1:8384 vault   # then open http://127.0.0.1:8385
+     tablet sync-pair <TABLET-DEVICE-ID>
+     note sync-pair tablet <TABLET-DEVICE-ID>
+     note sync-unpair steamdeck --delete-remote-folder  # isolate notes from Steam Deck
+     iptv sync-pair vault && iptv sync-pair tablet <TABLET-DEVICE-ID>
      ```
+4. **Steam Deck ↔ Galaxy Tab S7+ Display & Second Monitor (Standalone, 16:10 Native Match)**:
+   - **Mirror / Larger Screen** (Game Mode or Desktop Mode): enable boot-time Sunshine (`deck sunshine enable`) or toggle on-demand via **Toggle Sunshine Stream** on the Deck, then connect **Moonlight** on the Galaxy Tab S7+ to `steamdeck.local` (LAN), `steamdeck` (Tailscale), or over USB-C tethering.
+   - **Extended 2nd Monitor** (Desktop Mode — multitasking or Cemu Wii U / DS / 3DS dual-screen with S Pen touch): launch **Tablet Extended Monitor** or **Cemu Dual Screen (Wii U)** in Moonlight (or run `deck second-screen start --res 1920x1200` / **Tablet Second Monitor** on Deck). Supports hardware/HDMI-dummy secondary outputs and Plasma 6 Wayland `krfb-virtualmonitor` while keeping `eDP-1` enabled.
+5. **Cross-Device IPTV (`VLC` + `iptv` CLI)**:
+   - Manage playlists in `~/Sync/iptv`: `iptv fetch <name> <url>`, `iptv refresh`, `iptv play`, `iptv channel` (fuzzy search in VLC or `--mpv`). Open `Sync/iptv` in VLC on Galaxy Tab S7+, Pixel, and Steam Deck.
 
 ### Antigravity CLI (`agy`), Persistent Context & Declarative Skills
 

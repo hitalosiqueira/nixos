@@ -9,9 +9,11 @@ Provision a SteamOS Steam Deck over SSH without disabling steamos-readonly:
   1. Installs SSH authorized keys from lib/identity.nix and enables sshd
   2. Installs update-proof Tailscale in /var/opt/tailscale + systemd service + MagicDNS
   3. Installs update-proof Syncthing in ~/.local/bin + lingered user service
-  4. Installs declarative Flathub Flatpaks (Sunshine, Bitwarden, Deskflow, ProtonUp-Qt,
-     Flatseal) + on-demand Sunshine service with Desktop Mode display prep hook
-  5. Installs static Ludusavi + daily deck-harvest.timer (saves & screenshots -> ~/Sync/steamdeck)
+  4. Installs declarative Flathub Flatpaks (Sunshine, Bitwarden, Deskflow, VLC,
+     ProtonUp-Qt, Flatseal) + standalone Sunshine toggle, extended tablet second
+     monitor helper (`deck-second-screen`), and Desktop Mode display prep hooks
+  5. Installs static Ludusavi + daily deck-harvest.timer + `deck-emu-check`
+     (saves & screenshots -> ~/Sync/steamdeck, retro library status)
   6. Installs portable $HOME CLI tools (rg, fd, fzf, zoxide, btop), Catppuccin tmux & bashrc.d
 
 Options:
@@ -302,7 +304,11 @@ if [[ "$DNS_CHANGED" -eq 1 ]]; then
 else
   sudo systemctl enable --now tailscaled
 fi
-sudo "${TS_BIN_DIR}/tailscale" up --hostname="${TS_HOSTNAME}" --operator="${USER}"
+if "${TS_BIN_DIR}/tailscale" status --json 2>/dev/null | grep -Fq '"BackendState": "Running"'; then
+  sudo "${TS_BIN_DIR}/tailscale" set --hostname="${TS_HOSTNAME}" --operator="${USER}"
+else
+  sudo "${TS_BIN_DIR}/tailscale" up --hostname="${TS_HOSTNAME}" --operator="${USER}"
+fi
 
 echo ""
 echo "=== [3/6] Update-Proof Syncthing (~/.local/bin/syncthing) ==="
@@ -351,6 +357,7 @@ FLATPAKS=(
   dev.lizardbyte.app.Sunshine
   com.bitwarden.desktop
   org.deskflow.deskflow
+  org.videolan.VLC
   net.davidotek.pupgui2
   com.github.tchx84.Flatseal
 )
@@ -371,6 +378,11 @@ fi
 cat > "$HOME/.local/bin/sunshine-display-prep" <<'PREP_EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+
+# Leave eDP-1 untouched when running in extended second-screen mode.
+if [[ -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/deck-second-screen.active" ]]; then
+  exit 0
+fi
 
 # Only adjust resolution in KDE Desktop Mode; leave Game Mode (Gamescope) untouched.
 if ! command -v kscreen-doctor >/dev/null 2>&1 || ! pgrep -x plasmashell >/dev/null 2>&1; then
@@ -395,6 +407,281 @@ case "${1:-}" in
 esac
 PREP_EOF
 chmod 755 "$HOME/.local/bin/sunshine-display-prep"
+
+cat > "$HOME/.local/bin/deck-stream-toggle" <<'TOGGLE_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+notify() {
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Sunshine" "Steam Deck Streaming" "$1" 2>/dev/null || true
+  fi
+  echo "$1"
+}
+
+action="${1:-toggle}"
+case "$action" in
+  on|start)
+    systemctl --user start sunshine.service
+    notify "Sunshine started — connect Moonlight to steamdeck.local (LAN) or steamdeck (Tailscale)."
+    ;;
+  off|stop)
+    systemctl --user stop sunshine.service
+    notify "Sunshine stopped."
+    ;;
+  enable)
+    systemctl --user enable --now sunshine.service
+    notify "Sunshine enabled at boot and running (standalone tablet streaming ready)."
+    ;;
+  disable)
+    systemctl --user disable --now sunshine.service
+    notify "Sunshine disabled at boot and stopped."
+    ;;
+  status)
+    printf 'sunshine.service: %s (enabled: %s)\n' \
+      "$(systemctl --user is-active sunshine.service 2>/dev/null || true)" \
+      "$(systemctl --user is-enabled sunshine.service 2>/dev/null || true)"
+    ;;
+  toggle)
+    if systemctl --user is-active --quiet sunshine.service; then
+      systemctl --user stop sunshine.service
+      notify "Sunshine stopped."
+    else
+      systemctl --user start sunshine.service
+      notify "Sunshine started — ready for Moonlight (steamdeck.local / steamdeck)."
+    fi
+    ;;
+  -h|--help)
+    echo "Usage: deck-stream-toggle [toggle|on|off|enable|disable|status]"
+    ;;
+  *)
+    echo "Unknown action: $action (expected toggle|on|off|enable|disable|status)" >&2
+    exit 1
+    ;;
+esac
+TOGGLE_EOF
+chmod 755 "$HOME/.local/bin/deck-stream-toggle"
+
+cat > "$HOME/.local/bin/deck-second-screen" <<'SECOND_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+STATE_FILE="${STATE_DIR}/deck-second-screen.active"
+VMON_PID_FILE="${STATE_DIR}/deck-second-screen-vmon.pid"
+SUNSHINE_CONF="$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf"
+SUNSHINE_BAK="${STATE_DIR}/sunshine.conf.pre-second-screen"
+
+RES="${SUNSHINE_CLIENT_WIDTH:+${SUNSHINE_CLIENT_WIDTH}x${SUNSHINE_CLIENT_HEIGHT:-1200}}"
+RES="${RES:-1920x1200}"
+FPS="${SUNSHINE_CLIENT_FPS:-60}"
+POS="right"
+SCALE="1"
+
+notify() {
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Tablet Second Monitor" "Steam Deck Extended Display" "$1" 2>/dev/null || true
+  fi
+  echo "$1"
+}
+
+list_outputs() {
+  kscreen-doctor -o 2>/dev/null | sed -E 's/\x1B\[[0-9;]*[mK]//g' | awk '/Output:/ { print $3 }'
+}
+
+set_sunshine_output() {
+  local idx="$1"
+  mkdir -p "$(dirname "$SUNSHINE_CONF")"
+  touch "$SUNSHINE_CONF"
+  if [[ ! -f "$SUNSHINE_BAK" ]]; then
+    cp "$SUNSHINE_CONF" "$SUNSHINE_BAK"
+  fi
+  if grep -Eq '^[[:space:]]*output_name[[:space:]]*=' "$SUNSHINE_CONF"; then
+    sed -i -E "s|^[[:space:]]*output_name[[:space:]]*=.*|output_name = ${idx}|" "$SUNSHINE_CONF"
+  else
+    printf 'output_name = %s\n' "$idx" >> "$SUNSHINE_CONF"
+  fi
+}
+
+restore_sunshine_conf() {
+  if [[ -f "$SUNSHINE_BAK" ]]; then
+    mv "$SUNSHINE_BAK" "$SUNSHINE_CONF"
+  fi
+}
+
+cmd_status() {
+  echo "--- Session ---"
+  if pgrep -x gamescope-session >/dev/null 2>&1 || pgrep -x gamescope >/dev/null 2>&1; then
+    echo "Mode:       Game Mode (Gamescope — single display; use Moonlight mirror)"
+  elif pgrep -x plasmashell >/dev/null 2>&1; then
+    echo "Mode:       Desktop Mode (KDE Plasma, ${XDG_SESSION_TYPE:-unknown})"
+  else
+    echo "Mode:       Headless / Unknown"
+  fi
+  if [[ -f "$STATE_FILE" ]]; then
+    echo "Extended:   ACTIVE ($(cat "$STATE_FILE"))"
+  else
+    echo "Extended:   inactive"
+  fi
+  printf 'krfb-vmon:  %s\n' "$(command -v krfb-virtualmonitor 2>/dev/null || echo 'not installed')"
+  printf 'Sunshine:   %s (enabled: %s)\n' \
+    "$(systemctl --user is-active sunshine.service 2>/dev/null || true)" \
+    "$(systemctl --user is-enabled sunshine.service 2>/dev/null || true)"
+  if command -v kscreen-doctor >/dev/null 2>&1; then
+    echo ""
+    echo "--- Outputs ---"
+    kscreen-doctor -o 2>/dev/null | sed -E 's/\x1B\[[0-9;]*[mK]//g' | grep -E 'Output:|enabled|disabled|Geometry:' || true
+  fi
+}
+
+cmd_stop() {
+  if [[ -f "$VMON_PID_FILE" ]]; then
+    vpid="$(cat "$VMON_PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$vpid" ]] && kill -0 "$vpid" 2>/dev/null; then
+      kill "$vpid" 2>/dev/null || true
+    fi
+    rm -f "$VMON_PID_FILE"
+  fi
+  restore_sunshine_conf
+  rm -f "$STATE_FILE"
+  if systemctl --user is-active --quiet sunshine.service; then
+    systemctl --user restart sunshine.service || true
+  fi
+  notify "Extended tablet second monitor stopped; Sunshine restored to primary display."
+}
+
+cmd_start() {
+  if ! command -v kscreen-doctor >/dev/null 2>&1 || ! pgrep -x plasmashell >/dev/null 2>&1; then
+    echo "Error: extended second monitor requires KDE Desktop Mode (switch via 'deck mode desktop')." >&2
+    echo "Tip: In Game Mode (Gamescope), launch Moonlight -> 'Desktop' to mirror the Deck onto your Galaxy Tab S7+." >&2
+    return 1
+  fi
+
+  local primary secondary=""
+  primary="$(list_outputs | head -n 1 || true)"
+  secondary="$(list_outputs | sed -n '2p' || true)"
+
+  if [[ -z "$primary" ]]; then
+    echo "Error: could not detect primary display via kscreen-doctor." >&2
+    return 1
+  fi
+
+  if [[ -z "$secondary" ]]; then
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v krfb-virtualmonitor >/dev/null 2>&1; then
+      echo "==> Spawning KWin Wayland virtual monitor (TabletExt ${RES}, scale ${SCALE})..."
+      krfb-virtualmonitor --name TabletExt --resolution "$RES" --scale "$SCALE" --port 5999 --password "$(head -c 12 /dev/urandom | base64)" >/dev/null 2>&1 &
+      echo "$!" > "$VMON_PID_FILE"
+      for _ in $(seq 1 10); do
+        sleep 0.4
+        secondary="$(list_outputs | grep -Fxv "$primary" | head -n 1 || true)"
+        [[ -n "$secondary" ]] && break
+      done
+    fi
+  fi
+
+  if [[ -z "$secondary" ]]; then
+    echo "Error: no secondary output detected and krfb-virtualmonitor is unavailable in this session (${XDG_SESSION_TYPE:-unknown})." >&2
+    echo "Options:" >&2
+    echo "  1. Mirror mode (works immediately in Game & Desktop Mode): connect Moonlight -> 'Desktop'." >&2
+    echo "  2. Hardware-accelerated extended 2nd screen (X11 & Wayland): plug an HDMI/USB-C EDID dummy plug into a USB-C hub." >&2
+    echo "  3. Software virtual display: requires a KDE Plasma 6 Wayland session with krfb-virtualmonitor." >&2
+    return 1
+  fi
+
+  local px=0 py=0 sx=1280 sy=0
+  local w="${RES%x*}"
+  local h="${RES#*x}"
+  case "$POS" in
+    right) sx=1280; sy=0 ;;
+    left)  px="$w"; py=0; sx=0; sy=0 ;;
+    above) px=0; py="$h"; sx=0; sy=0 ;;
+    below) sx=0; sy=800 ;;
+  esac
+
+  kscreen-doctor \
+    "output.${primary}.enable" \
+    "output.${primary}.position.${px},${py}" \
+    "output.${secondary}.enable" \
+    "output.${secondary}.mode.${RES}@${FPS}" \
+    "output.${secondary}.position.${sx},${sy}" >/dev/null 2>&1 \
+    || kscreen-doctor "output.${primary}.enable" "output.${secondary}.enable" "output.${secondary}.position.${sx},${sy}" >/dev/null 2>&1 || true
+
+  printf '%s (%s %s@%s pos=%s)\n' "$secondary" "$primary" "$RES" "$FPS" "$POS" > "$STATE_FILE"
+  set_sunshine_output "1"
+  systemctl --user restart sunshine.service
+  notify "Extended 2nd monitor ready ($secondary ${RES}@${FPS} ${POS} of $primary). Connect Moonlight on Galaxy Tab S7+."
+}
+
+action="${1:-status}"
+if [[ "$action" != -* ]]; then
+  shift || true
+fi
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --res=*) RES="${1#*=}"; shift ;;
+    --res) RES="${2:?--res requires WxH}"; shift 2 ;;
+    --fps=*) FPS="${1#*=}"; shift ;;
+    --fps) FPS="${2:?--fps requires number}"; shift 2 ;;
+    --pos=*) POS="${1#*=}"; shift ;;
+    --pos) POS="${2:?--pos requires right|left|above|below}"; shift 2 ;;
+    --scale=*) SCALE="${1#*=}"; shift ;;
+    --scale) SCALE="${2:?--scale requires number}"; shift 2 ;;
+    -h|--help)
+      echo "Usage: deck-second-screen <start|stop|toggle|status> [--res 1920x1200] [--fps 60] [--pos right|left|above|below] [--scale 1]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+case "$action" in
+  start)  cmd_start ;;
+  stop)   cmd_stop ;;
+  toggle)
+    if [[ -f "$STATE_FILE" ]]; then
+      cmd_stop
+    else
+      cmd_start
+    fi
+    ;;
+  status) cmd_status ;;
+  -h|--help)
+    echo "Usage: deck-second-screen <start|stop|toggle|status> [--res 1920x1200] [--fps 60] [--pos right|left|above|below] [--scale 1]"
+    ;;
+  *)
+    echo "Unknown command: $action (expected start|stop|toggle|status)" >&2
+    exit 1
+    ;;
+esac
+SECOND_EOF
+chmod 755 "$HOME/.local/bin/deck-second-screen"
+
+mkdir -p "$HOME/.local/share/applications"
+cat > "$HOME/.local/share/applications/deck-stream-toggle.desktop" <<DESKTOP_EOF
+[Desktop Entry]
+Type=Application
+Name=Toggle Sunshine Stream
+Comment=Start or stop Sunshine streaming for Galaxy Tab S7+ / hsiq
+Exec=${HOME}/.local/bin/deck-stream-toggle toggle
+Icon=video-display
+Terminal=false
+Categories=Game;Utility;
+DESKTOP_EOF
+
+cat > "$HOME/.local/share/applications/deck-second-screen.desktop" <<DESKTOP_EOF
+[Desktop Entry]
+Type=Application
+Name=Tablet Second Monitor
+Comment=Toggle extended second monitor (1920x1200) for Galaxy Tab S7+ in Desktop Mode
+Exec=${HOME}/.local/bin/deck-second-screen toggle
+Icon=preferences-desktop-display
+Terminal=false
+Categories=Game;Utility;
+DESKTOP_EOF
 
 cat > "$HOME/.config/systemd/user/sunshine.service" <<'SUNSHINE_UNIT_EOF'
 [Unit]
@@ -423,7 +710,118 @@ if ! grep -Eq '^[[:space:]]*global_prep_cmd[[:space:]]*=' "$SUNSHINE_CONF"; then
   printf 'global_prep_cmd = [{"do":"flatpak-spawn --host %s/.local/bin/sunshine-display-prep do","undo":"flatpak-spawn --host %s/.local/bin/sunshine-display-prep undo"}]\n' "$HOME" "$HOME" >> "$SUNSHINE_CONF"
 fi
 
+# Idempotently merge Tablet Extended Monitor & Cemu Dual Screen entries into Sunshine apps.json.
+SUNSHINE_APPS="$(dirname "$SUNSHINE_CONF")/apps.json"
+python3 - "$SUNSHINE_APPS" "$HOME" <<'PY_APPS_EOF'
+import json, pathlib, sys
+
+apps_path = pathlib.Path(sys.argv[1])
+home = sys.argv[2]
+
+if apps_path.exists():
+    data = json.loads(apps_path.read_text(encoding="utf-8"))
+else:
+    data = {
+        "env": {"PATH": "$(PATH):$(HOME)/.local/bin"},
+        "apps": [{"name": "Desktop", "image-path": "desktop.png"}],
+    }
+
+apps = data.setdefault("apps", [])
+existing = {a.get("name") for a in apps if isinstance(a, dict)}
+
+managed = [
+    {
+        "name": "Tablet Extended Monitor",
+        "image-path": "desktop.png",
+        "prep-cmd": [
+            {
+                "do": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen start",
+                "undo": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen stop",
+            }
+        ],
+    },
+    {
+        "name": "Cemu Dual Screen (Wii U)",
+        "detached": [
+            "flatpak-spawn --host bash -c 'if flatpak info info.cemu.Cemu >/dev/null 2>&1; then exec flatpak run info.cemu.Cemu; elif [[ -x \"$HOME/Applications/Cemu.AppImage\" ]]; then exec \"$HOME/Applications/Cemu.AppImage\"; fi'"
+        ],
+        "prep-cmd": [
+            {
+                "do": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen start",
+                "undo": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen stop",
+            }
+        ],
+    },
+]
+
+changed = not apps_path.exists()
+for entry in managed:
+    if entry["name"] not in existing:
+        apps.append(entry)
+        changed = True
+
+if changed:
+    apps_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+PY_APPS_EOF
+
 systemctl --user daemon-reload
+
+cat > "$HOME/.local/bin/deck-emu-check" <<'EMU_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+shopt -s nullglob
+emu_roots=()
+for d in /run/media/deck/*/Emulation "$HOME/Emulation"; do
+  [[ -d "$d" ]] && emu_roots+=("$d")
+done
+shopt -u nullglob
+
+if [[ "${#emu_roots[@]}" -eq 0 ]]; then
+  echo "No EmuDeck Emulation/ directory found on SD card or $HOME/Emulation."
+  exit 0
+fi
+
+for root in "${emu_roots[@]}"; do
+  echo "=== Emulation Root: $root ==="
+  df -h "$root" | awk 'NR==2 { printf "Storage:   %s used / %s total (%s free, %s)\n", $3, $2, $4, $5 }'
+  if [[ -d "$root/roms" ]]; then
+    echo "ROMs per system:"
+    found_any=0
+    for sys in wii wiiu switch nds n3ds gc gba gb gbc snes nes n64 psx ps2 psp dreamcast megadrive saturn arcade; do
+      if [[ -d "$root/roms/$sys" ]]; then
+        cnt="$(find "$root/roms/$sys" -mindepth 1 -maxdepth 2 -type f ! -name 'systeminfo.txt' ! -name 'README*' ! -name '.*' 2>/dev/null | wc -l)"
+        if [[ "$cnt" -gt 0 ]]; then
+          printf '  %-12s %s files\n' "$sys" "$cnt"
+          found_any=1
+        fi
+      fi
+    done
+    if [[ "$found_any" -eq 0 ]]; then
+      echo "  (no ROMs detected yet in standard EmuDeck folders)"
+    fi
+  fi
+  if [[ -d "$root/bios" ]]; then
+    bcnt="$(find "$root/bios" -maxdepth 3 -type f ! -name '.*' ! -name 'README*' 2>/dev/null | wc -l)"
+    printf 'BIOS/keys: %s files in %s/bios\n' "$bcnt" "$root"
+  fi
+done
+
+echo ""
+echo "=== Dual-Screen Emulators ==="
+for app in info.cemu.Cemu org.DolphinEmu.dolphin-emu net.kuribo64.melonDS org.azahar_emu.Azahar; do
+  if flatpak info "$app" >/dev/null 2>&1; then
+    printf '  %-32s installed (Flatpak)\n' "$app"
+  fi
+done
+if [[ -x "$HOME/Applications/Cemu.AppImage" ]]; then
+  printf '  %-32s installed (AppImage)\n' "Cemu.AppImage"
+fi
+if [[ -x "$HOME/Applications/azahar.AppImage" ]]; then
+  printf '  %-32s installed (AppImage)\n' "azahar.AppImage"
+fi
+EMU_EOF
+chmod 755 "$HOME/.local/bin/deck-emu-check"
 
 echo ""
 echo "=== [5/6] Automated Save & Screenshot Harvesting (Ludusavi + Timer) ==="

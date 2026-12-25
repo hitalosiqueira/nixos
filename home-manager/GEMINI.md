@@ -20,7 +20,7 @@ Persistent preferences and environment facts for `hsiq` across all projects and 
 - **Security**: YubiKey PAM U2F (`sudo`, lock screen, polkit), UEFI Secure Boot (`lanzaboote`), USBGuard enabled on `hsiq` (`usb` CLI), SOPS + `age` for secrets.
 - **Tailscale Fleet**:
   - `vault` — Headless NixOS server (Vaultwarden `:443`, self-hosted `ntfy` `:8443`, Atuin sync `:8444`, Miniflux `:8445`, Linkding `:8446` behind Caddy Tailscale HTTPS; always-on Syncthing peer; scheduled house chore reminders; daily Restic backups; Tailscale exit node).
-  - Steam Deck (`steamdeck`, `deck` CLI) and Pixel 9 Pro XL (`phone` CLI).
+  - Steam Deck (`steamdeck`, `deck` CLI), Pixel 9 Pro XL (`phone` CLI), and Samsung Galaxy Tab S7+ (`tab-s7-de-hitalo`, `tablet` CLI).
 
 ## Preferred Dev Stacks & Tooling
 
@@ -32,7 +32,7 @@ Persistent preferences and environment facts for `hsiq` across all projects and 
 
 ## Knowledge Vault & Project Backlog
 
-- **Obsidian Vault**: `~/Sync/notes` (synced via Tailscale Syncthing across `hsiq`, `vault`, and Pixel 9 Pro XL; backed up daily via Restic).
+- **Obsidian Vault**: `~/Sync/notes` (synced via Tailscale Syncthing across `hsiq`, `vault`, Pixel 9 Pro XL, and Galaxy Tab S7+; excluded from Steam Deck; backed up daily via Restic).
 - **Layout (Hybrid PARA + Learnings)**: `00-Inbox/` (raw ideas), `10-Projects/` (active/backlog project briefs), `20-Learnings/` (evergreen notes), `30-Areas/` (e.g. `House.md`), `40-Archive/`, `Daily/`, `Weekly/`, and `Templates/`.
 - **CLI**: `note` (`ni` idea, `np` project, `nl` learn, `nd` daily, `nw` weekly, `nc` chores, `ns` search).
 

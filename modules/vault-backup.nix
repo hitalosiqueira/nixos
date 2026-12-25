@@ -156,7 +156,40 @@ in
       ]
       ++ lib.optional pgEnabled pgBackupDir
       ++ lib.optional config.services.linkding.enable config.services.linkding.dataDir
-      ++ lib.optional config.services.ntfy-sh.enable "/var/lib/ntfy-sh";
+      ++ lib.optional config.services.ntfy-sh.enable "/var/lib/ntfy-sh"
+      ++ lib.optionals config.services.jellyfin.enable [
+        config.services.jellyfin.configDir
+        "${config.services.jellyfin.dataDir}/data"
+      ]
+      ++ lib.optional config.services.seerr.enable (
+        if config.services.seerr.stateRevision >= 1 then
+          "/var/lib/private/seerr"
+        else
+          "/var/lib/private/jellyseerr/config"
+      )
+      ++ lib.optional config.services.sonarr.enable config.services.sonarr.dataDir
+      ++ lib.optional config.services.radarr.enable config.services.radarr.dataDir
+      ++ lib.optional config.services.bazarr.enable config.services.bazarr.dataDir
+      ++ lib.optional config.services.prowlarr.enable "/var/lib/private/prowlarr"
+      ++ lib.optional (
+        lib.attrByPath [ "services" "vaultMedia" "enable" ] false config
+        && lib.attrByPath [ "services" "vaultMedia" "ytSync" "enable" ] false config
+      ) "/var/lib/vault-yt-sync";
+      exclude = [
+        "/srv/media"
+        "/var/cache/jellyfin"
+        "**/transcodes/**"
+        "**/metadata/**"
+        "**/MediaCover/**"
+        "**/Backups/**"
+        "**/logs/**"
+        "**/log/**"
+        "**/cache/**"
+        "**/Sentry/**"
+        "*.log"
+        "*.db-wal"
+        "*.db-shm"
+      ];
       passwordFile = effectivePasswordFile;
       runCheck = true;
       checkOpts = [

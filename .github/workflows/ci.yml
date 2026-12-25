@@ -67,6 +67,7 @@ jobs:
       matrix:
         test:
           - vault-test
+          - vault-media-test
           - workstation-test
           - workstation-backup-test
     steps:

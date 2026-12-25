@@ -62,7 +62,10 @@ in
     environment.systemPackages = [ pkgs.syncthing ];
 
     systemd.tmpfiles.rules = [
+      "z ${cfg.dataDir} 0750 syncthing syncthing -"
       "d ${cfg.dataDir}/notes 0750 syncthing syncthing -"
+      "d ${cfg.dataDir}/tablet 0750 syncthing syncthing -"
+      "d ${cfg.dataDir}/iptv 0750 syncthing syncthing -"
     ];
 
     networking.firewall.interfaces.${config.services.tailscale.interfaceName} = {
