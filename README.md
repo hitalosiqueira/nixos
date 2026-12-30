@@ -7,7 +7,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 ## Hosts
 
 - **`hsiq`** — Workstation running KDE Plasma 6, Home Manager, NixVim, YubiKey PAM U2F/udev security, Avahi mDNS client, and Tailscale.
-- **`vault`** — Headless server running Vaultwarden, Glance homelab portal (`vault.home` / `home.home` & `:8442`), Beszel live metrics hub & agent (`:8456`), self-hosted `ntfy`, Atuin sync, Miniflux RSS, Linkding bookmarks, AdGuard Home DNS adblocker (with LAN `.home` DNS rewrites), and the home media stack (Jellyfin w/ AMD Vega VA-API transcoding, Seerr requests, and Tailscale-only Sonarr/Radarr/Bazarr/Prowlarr + opt-in WireGuard-netns-isolated qBittorrent) behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`) & LAN HTTP (`vault.home`, `media.home`, `requests.home`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite + PostgreSQL + app-state Restic backups (excluding `/srv/media`), an always-on Tailscale-only Syncthing peer, scheduled house chore reminders, Tailscale exit-node routing, and Tailscale-only key-only SSH.
+- **`vault`** — Headless server running Vaultwarden, Glance homelab portal (`vault.home` / `home.home` & `:8442`), Beszel live metrics hub & agent (`:8456`), self-hosted `ntfy`, Atuin sync, Miniflux RSS, Linkding bookmarks, AdGuard Home DNS adblocker (with LAN `.home` DNS rewrites), the home media stack (Jellyfin w/ AMD Vega VA-API transcoding, Seerr requests, and Tailscale-only Sonarr/Radarr/Bazarr/Prowlarr + opt-in WireGuard-netns-isolated qBittorrent), and the **Retro Game NAS + RomM** (`games.home` / `:8457`, `nofail` Extreme Pro SSD, read-only Samba SMB3 share) behind Caddy over Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`) & LAN HTTP (`vault.home`, `media.home`, `requests.home`, `games.home`), with automated Let's Encrypt certificates via `tailscaled`, daily SQLite + PostgreSQL + app-state Restic backups (excluding `/srv/media`), an always-on Tailscale-only Syncthing peer, scheduled house chore reminders, Tailscale exit-node routing, and Tailscale-only key-only SSH.
 
 ## Features
 
@@ -21,7 +21,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - **Ephemeral Anonymous VMs (`anon-vm`)**: Opt-in RAM-only (`tmpfs` root) NixOS QEMU/KVM VM (`workstation.anonVm.enable`, enabled on `hsiq`) mounting an isolated, read-only zstd SquashFS store image (never exposing the host `/nix/store`), enforcing Tor on all guest TCP/DNS via fail-closed `nftables` (blocking clearnet, UDP, IPv6, RFC1918, and Tailscale), with an unprivileged `anon` user, minimal `labwc` + Tor Browser GUI, `--headless` serial CLI mode, `--offline` hardware airgap (`-nic none`), and opt-in `--share`/`--share-rw` directory mounting.
 - **Self-Hosted Tailscale Services (`vault`)**:
   - **Vaultwarden** (`127.0.0.1:8222`, signups/invitations/hints/favicon downloads disabled, WebSockets enabled, loopback-only network egress, private `0700` backups in `/var/backup/vaultwarden`) served at `https://vault.tail04b7a1.ts.net` (`:443`) via Caddy with security headers.
-  - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL), **AdGuard Home DNS adblocker** (`modules/adguardhome.nix`, strictly declarative `mutableSettings = false`, Cloudflare + Quad9 DoT upstreams, AdGuard DNS + HaGeZi Multi PRO blocklists, declarative LAN `rewrites`, LAN + Tailscale DNS on `:53`, Tailscale-only Web UI `https://vault.tail04b7a1.ts.net:8447` → `127.0.0.1:3000`), **Glance homelab portal** (`modules/vault-portal.nix`, Catppuccin Mocha startpage with dynamic service links, local health monitors & `server-stats` on Tailscale `:8442` and LAN `http://vault.home` / `http://home.home`), **Beszel live fleet metrics** (`modules/vault-metrics.nix`, Tailscale-only Hub on `:8456` → `127.0.0.1:8092` + S.M.A.R.T.-enabled `beszel-agent` on `vault` `127.0.0.1:45876` and `hsiq` `tailscale0:45876`), opt-in **Bitron gate intercom gateway** (`modules/bitron-gate.nix`, `https://vault.tail04b7a1.ts.net:8448` → `127.0.0.1:8090`, Noise-encrypted ESPHome Native API bridge with Bearer auth, cooldown, Ring-to-Open arming, and `ntfy` ring alerts), and **Home Media Stack** (`modules/media-server.nix` + `modules/vpn-netns.nix`: **Jellyfin** with AMD Radeon Vega VA-API hardware transcoding on `/dev/dri/renderD128` + `/srv/media/iptv` symlink to synced IPTV playlists on Tailscale `:8449` and LAN `http://media.home`/`:8096`/`7359/udp`, **Seerr** request portal on `:8450` and LAN `http://requests.home`, Tailscale-only **Sonarr** `:8451`, **Radarr** `:8452`, **Bazarr** `:8453`, **Prowlarr** `:8454`, and opt-in **qBittorrent** `:8455` isolated inside a fail-closed WireGuard Linux network namespace `wg-torrent` with `nftables` kill-switch, VPN-only DNS, and zero-`veth` `systemd-socket-proxyd` WebUI bridge, all sharing TRaSH Guides SGID `2775` `/srv/media` for atomic hardlinks).
+  - **Self-hosted `ntfy`** (`modules/ntfy-server.nix`, `https://vault.tail04b7a1.ts.net:8443` → `127.0.0.1:2586`, 72h cache), **Atuin shell history sync** (`modules/atuin-server.nix`, `https://vault.tail04b7a1.ts.net:8444` → `127.0.0.1:8888`, PostgreSQL), **Miniflux RSS reader** (`modules/miniflux.nix`, `https://vault.tail04b7a1.ts.net:8445` → `127.0.0.1:8080`, PostgreSQL), **Linkding bookmarks** (`modules/linkding.nix`, `https://vault.tail04b7a1.ts.net:8446` → `127.0.0.1:9090`, PostgreSQL), **AdGuard Home DNS adblocker** (`modules/adguardhome.nix`, strictly declarative `mutableSettings = false`, Cloudflare + Quad9 DoT upstreams, AdGuard DNS + HaGeZi Multi PRO blocklists, declarative LAN `rewrites`, LAN + Tailscale DNS on `:53`, Tailscale-only Web UI `https://vault.tail04b7a1.ts.net:8447` → `127.0.0.1:3000`), **Glance homelab portal** (`modules/vault-portal.nix`, Catppuccin Mocha startpage with dynamic service links, local health monitors & `server-stats` on Tailscale `:8442` and LAN `http://vault.home` / `http://home.home`), **Beszel live fleet metrics** (`modules/vault-metrics.nix`, Tailscale-only Hub on `:8456` → `127.0.0.1:8092` + S.M.A.R.T.-enabled `beszel-agent` on `vault` `127.0.0.1:45876` and `hsiq` `tailscale0:45876`), opt-in **Bitron gate intercom gateway** (`modules/bitron-gate.nix`, `https://vault.tail04b7a1.ts.net:8448` → `127.0.0.1:8090`, Noise-encrypted ESPHome Native API bridge with Bearer auth, cooldown, Ring-to-Open arming, and `ntfy` ring alerts), and **Home Media Stack** (`modules/media-server.nix` + `modules/vpn-netns.nix`: **Jellyfin** with AMD Radeon Vega VA-API hardware transcoding on `/dev/dri/renderD128` + `/srv/media/iptv` symlink to synced IPTV playlists on Tailscale `:8449` and LAN `http://media.home`/`:8096`/`7359/udp`, **Seerr** request portal on `:8450` and LAN `http://requests.home`, Tailscale-only **Sonarr** `:8451`, **Radarr** `:8452`, **Bazarr** `:8453`, **Prowlarr** `:8454`, and opt-in **qBittorrent** `:8455` isolated inside a fail-closed WireGuard Linux network namespace `wg-torrent` with `nftables` kill-switch, VPN-only DNS, and zero-`veth` `systemd-socket-proxyd` WebUI bridge, all sharing TRaSH Guides SGID `2775` `/srv/media` for atomic hardlinks), and **Retro Game NAS + RomM** (`modules/retro-nas.nix`: `nofail` Extreme Pro SSD automount at `/mnt/extreme-pro`, read-only Samba SMB3 `//192.168.1.141/retro` auto-mounted on `hsiq` at `/mnt/retro` and `steamdeck` at `~/Mounts/retro`, native NixOS **RomM** + EmulatorJS on Tailscale `:8457` and LAN `http://games.home` with declarative `config.yml` platform mappings and 9 metadata/artwork providers via SOPS `romm/env`).
   - Automated Let's Encrypt TLS certificates fetched directly from `tailscaled` (`services.tailscale.permitCertUid = "caddy"`).
   - Firewall allows HTTPS (`443`, `8442–8457` when enabled), key-only SSH (`22`), and Syncthing (`22000`) on `tailscale0` only, plus DNS (`53/tcp+udp`), LAN HTTP (`80/tcp` for `vault.home` / `home.home` / `media.home` / `requests.home` / `games.home`), Jellyfin LAN streaming/discovery (`8096/tcp`, `7359/udp`), and retro NAS shares (`445/tcp` Samba SMB3, optional `2049/tcp` NFSv4) for home Wi-Fi clients.
   - Always-on Tailscale-only Syncthing peer (`modules/syncthing-vault.nix`, localhost-only GUI `127.0.0.1:8384`, declaratively locked down with relays/global & local discovery/NAT/usage reporting disabled, systemd-hardened) so `hsiq`, Steam Deck, and Pixel can sync asynchronously.
@@ -48,7 +48,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Declarative Obsidian (`programs.obsidian` + CLI) managing a **Hybrid PARA + Learnings** vault at `~/Sync/notes` (`00-Inbox`, `10-Projects`, `20-Learnings`, `30-Areas` including `House.md`, `40-Archive`, `Daily`, `Weekly`, `Templates`) with Catppuccin Mocha styling, Vim mode, native Obsidian Bases dashboards (`Home.md` + `Dashboards.base`), non-destructive template seeding, `.stignore` isolating Nix-managed `.obsidian/` symlinks for clean Syncthing sync to `vault`, Pixel & Galaxy Tab S7+ (and isolated from Steam Deck via `note sync-unpair`), daily Restic backups, Plasma workspace 4 placement, and always-on `ntfy.sh` daily/weekly house chore reminders on `vault` (`modules/chore-reminders.nix`).
   - Quick-capture `note` CLI (`home-manager/obsidian.nix`, Zsh tab-completed, aliases `ni`/`np`/`nl`/`nd`/`nw`/`nc`/`ns`/`notes`) for capturing ideas, projects, learnings, daily bullets, weekly schedules/chores, listing inbox items, `rg`+`fzf`+`bat` vault search, and Tailscale-only Syncthing pairing/unpairing/status (`note sync-pair vault|pixel|tablet`, `note sync-unpair <peer>`, `note sync-status`), paired with NixVim `obsidian.nvim` (`<leader>o*` keymaps, Telescope search, and built-in `obsidian-ls` wikilink completion).
 - **Terminal, Shell & CLI Tooling (`hsiq`)**:
-  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_note`, `_phone`, `_syshealth`, `_tmux-sessionizer`, `_usb`), and automatic attachment to the `main` tmux session.
+  - **Zsh** (default shell) with Nix-pinned Powerlevel10k (tracked in `home-manager/p10k.zsh`), `zsh-autosuggestions`, secret-filtered history (`ignoreSpace`), custom tab-completions (`_battery-mode`, `_deck`, `_displays`, `_iptv`, `_media`, `_note`, `_phone`, `_projector`, `_syshealth`, `_tablet`, `_tmux-sessionizer`, `_usb`), and automatic attachment to the `main` tmux session.
   - **Developer UX**: `direnv` + `nix-direnv`, `nh` (`update` alias), `nix-index-database` + `comma` (`, <cmd>` one-off runs), `delta` for Git diffs, global `.gitignore`, declarative `gh` (SSH protocol), declarative `lazygit` (Catppuccin Mocha + `delta` pager), `lazydocker` (wired to rootless Podman's user socket via `DOCKER_HOST`), `atuin` (encrypted `Ctrl-R` shell history syncing to `https://vault.tail04b7a1.ts.net:8444`), `yazi` (`y` TUI file manager, with Kitty image passthrough inside tmux), `fzf`, `zoxide`, `eza`, `bat`, `ripgrep`, `fd`, `jq`, `xh`, `doggo`, `mtr`, `duf`, `dust`, `shfmt`, `ffmpeg`, and `btop`.
   - **Unified Catppuccin Mocha & Portable Dev Env**: Single-source-of-truth `shell` (Zsh + Powerlevel10k + `zsh-autosuggestions` + `zsh-syntax-highlighting` + 19 Catppuccin-themed CLIs + local-only Atuin on work machines + `~/.zshrc.local` override hook + IDE/NO_TMUX-safe tmux auto-attach), identity-free `git` UX (`delta`, `lazygit`, `zdiff3`, `histogram`, `rerere`, aliases, global ignores via `include.path` without touching work identity/signing), `kitty` (`JetBrainsMono Nerd Font`, bell disabled, padding, 10k scrollback, macOS Option-as-Alt + `kitty-sync-config`), `tmux` (`focus-events`, `allow-passthrough`, `renumber-windows`, cwd-preserving splits `|`/`-`, vi copy mode + `vim-tmux-navigator`, `tmux-resurrect` + `tmux-continuum` 15m auto-save & restore, and `tmux-sessionizer` `ts`/`ta`/`<prefix> f`/`a`/`A` integrating project directories, `zoxide`, and `agy` conversations with `@agy_conv_id` window deduplication), `nixvim` (with `obsidian.nvim` cleanly guarded when `~/Sync/notes` is absent), and `dev-env-setup` (idempotent one-command bootstrap with macOS `JetBrainsMono Nerd Font` install & optional `--caps-to-ctrl` LaunchAgent) — all exported as standalone packages (`#nixvim`, `#tmux`, `#kitty`, `#shell`, `#dev-env`) and `homeModules` for Linux & Apple Silicon macOS.
 - **Editor (NixVim)**:
@@ -102,10 +102,10 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── workstation/
 │   │   ├── anon-vm.nix             # Opt-in ephemeral RAM-only Tor-enforced anonymous NixOS VM (`anon-vm` CLI + isolated SquashFS store image)
 │   │   ├── desktop.nix             # KDE Plasma 6 (SDDM Wayland + sandboxed KWin output sync), `nh` weekly clean, fonts, locales, xkb, Home Manager & Brave managed policies
-│   │   ├── devices.nix             # Opt-in Tailscale-locked Syncthing, Deskflow, Tailscale-scoped KDE Connect & `v4l2loopback` Pixel webcam
+│   │   ├── devices.nix             # Opt-in Tailscale-locked Syncthing, Deskflow, Tailscale-scoped KDE Connect, `v4l2loopback` Pixel webcam & SMB3 `retroMount` (`/mnt/retro`)
 │   │   ├── hardware.nix            # Bluetooth, DDC/CI I2C, CUPS/SANE (`gutenprint` + `sane-airscan`), `gamemode`, PipeWire `rnnoise` mic, GPU profiles, laptop power/`battery-mode`, fwupd, earlyoom & rootless Podman
 │   │   ├── security.nix            # YubiKey PAM U2F/udev/pcscd, `boltd`, `protectKernelImage`/`sysrq`, `lanzaboote`/TPM2, USBGuard + `usbguard-notifier` + `usb` CLI
-│   │   └── syshealth.nix           # Fleet `syshealth` dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--all`)
+│   │   └── syshealth.nix           # Fleet `syshealth` dashboard (`--full`, `--vault`, `--deck`, `--phone`, `--tablet`, `--all`)
 │   └── workstation-backup.nix      # Opt-in sandboxed sops-nix + Restic/Rclone workstation backups, `restic-workstation-verify`, smartd & freshness alerts
 ├── scripts/
 │   ├── lib/
@@ -129,12 +129,12 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── anon-vm/
 │   │   └── default.nix             # Ephemeral RAM-only anonymous NixOS guest profile (labwc + Tor Browser, Tor transparent proxy, fail-closed nftables)
 │   ├── hsiq/
-│   │   ├── default.nix             # Workstation host config (workstation + workstation-backup, AMD GPU, Secure Boot, USBGuard, battery conservation, Syncthing, Deskflow, KDE Connect, Pixel webcam)
+│   │   ├── default.nix             # Workstation host config (workstation + workstation-backup, AMD GPU, Secure Boot, USBGuard, battery conservation, Syncthing, Deskflow, KDE Connect, Pixel webcam, retroMount, anonVm, Beszel metricsAgent)
 │   │   └── hardware-configuration.nix
 │   ├── installer/
 │   │   └── default.nix             # Custom minimal installer ISO with SSH key, Avahi, disko & nixos-bootstrap
 │   └── vault/
-│       ├── default.nix             # Headless server (Tailscale-only SSH, Vaultwarden, ntfy, Atuin, Miniflux, Linkding, Syncthing, chore reminders & Tailscale exit node)
+│       ├── default.nix             # Headless server (Tailscale-only SSH, Vaultwarden, Glance, Beszel, ntfy, Atuin, Miniflux, Linkding, AdGuard Home, opt-in Bitron Gate, Jellyfin/*arr media stack, RomM retro NAS, Syncthing, chore reminders & Tailscale exit node)
 │       ├── disko.nix               # Declarative GPT/ext4 layout on /dev/nvme0n1 (BIOS + UEFI)
 │       └── hardware-configuration.nix
 └── home-manager/                   # User-level Home Manager configuration (`hsiq`)
@@ -156,7 +156,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
     │   └── config.nix              # Shared Catppuccin Mocha Kitty config, wrapped binary & `kitty-sync-config` helper
     ├── lib/
     │   └── mk-android-cli.nix      # Shared serial-isolated Android CLI builder (scrcpy, ADB, Syncthing) for `phone` & `tablet`
-    ├── media.nix                   # `jellyfin-desktop`, `yt-dlp`, and `media` CLI (`status`, `push`, `yt`, `iptv`, `open`, `scan`) + Zsh completion
+    ├── media.nix                   # `jellyfin-desktop`, `yt-dlp`, and `media` CLI (`status`, `push`, `yt`, `playlist`, `iptv`, `open`, `scan`) + Zsh completion
     ├── mpv.nix                     # Wayland hardware-accelerated mpv (uosc, thumbfast, mpris) & video XDG MIME defaults
     ├── obsidian.nix                # Declarative Obsidian vault (`~/Sync/notes`), Catppuccin Mocha CSS, PARA+Learnings templates/Bases, `note` CLI & Zsh completion
     ├── p10k.zsh                    # Declarative Powerlevel10k prompt configuration
@@ -200,7 +200,7 @@ update
 ### Workstation Health, Power & Displays (`hsiq`)
 
 ```bash
-# Fleet & workstation health dashboard (supports --full, --vault, --deck, --phone, --all):
+# Fleet & workstation health dashboard (supports --full, --vault, --deck, --phone, --tablet, --all):
 syshealth
 syshealth --all
 
@@ -249,7 +249,7 @@ All `vault` services are served over Tailscale HTTPS via Caddy (`tailscale0` onl
 | Seerr (Media Requests) | `https://vault.tail04b7a1.ts.net:8450` / `http://requests.home` | Sign in with Jellyfin (`http://127.0.0.1:8096`) and connect Sonarr (`127.0.0.1:8989`) + Radarr (`127.0.0.1:7878`) |
 | Sonarr / Radarr / Bazarr / Prowlarr | `https://vault.tail04b7a1.ts.net:8451–8454` | Tailscale-only admin UIs; set root folders to `/srv/media/library/tv` & `/srv/media/library/movies` (qBittorrent on `:8455` uses `vpn-netns` kill-switch; enable after adding `vpn/wg_private_key` to `secrets/vault.yaml` + `vpn.addresses`/`vpn.peer`, then verify with `ssh vault 'sudo vpn-netns-check wg-torrent --ip'`) |
 | Beszel (Live Metrics) | `https://vault.tail04b7a1.ts.net:8456` | Complete first-run admin setup, then copy the Hub's public SSH key into `services.vaultMetrics.agent.publicKey` (`hosts/vault/default.nix`) and `workstation.metricsAgent.publicKey` (`hosts/hsiq/default.nix`) |
-| RomM (Retro Games NAS) | `https://vault.tail04b7a1.ts.net:8457` / `http://games.home` | Plug Extreme Pro SSD into `vault` (`/mnt/extreme-pro/retro` auto-mounts `nofail`); auto-mounted read-only via SMB3 at `/mnt/retro` (`hsiq`) and `~/Mounts/retro` (`steamdeck`), or browse `//192.168.1.141/retro` |
+| RomM (Retro Games NAS) | `https://vault.tail04b7a1.ts.net:8457` / `http://games.home` | Plug Extreme Pro SSD into `vault` (`/mnt/extreme-pro/retro` auto-mounts `nofail`); add `IGDB`/`SteamGridDB`/`RetroAchievements` keys to `romm.env` in `secrets/vault.yaml`; use HTTPS (`:8457`) for EmulatorJS browser audio (`AudioWorklet`/`SharedArrayBuffer`); auto-mounted read-only via SMB3 at `/mnt/retro` (`hsiq`) and `~/Mounts/retro` (`steamdeck`) |
 
 ### Format & Run Checks
 
@@ -280,7 +280,7 @@ Workstations install `sbctl` and support opt-in Secure Boot signing via `worksta
 
 ### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
 
-`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced device data (`~/Sync/steamdeck`, `~/Sync/pixel`, and `~/Sync/notes` via `extraPaths`) to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
+`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced device data (`~/Sync/steamdeck`, `~/Sync/pixel`, `~/Sync/tablet`, `~/Sync/iptv`, and `~/Sync/notes` via `extraPaths`) to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
 
 To trigger, inspect, verify, or restore workstation backups manually:
 
@@ -548,6 +548,24 @@ myGit.enable = true;
    - **Files**: `deck mount` / `deck umount` (`~/Mounts/steamdeck` via `sshfs`) or `deck push <files> [dst]` / `deck pull <src> [dst]`.
    - **Exit Node (`vault`)**: Once `vault` is deployed, run `ssh hsiq@vault 'sudo tailscale set --advertise-exit-node'` and approve it in the Tailscale Admin Console. Then toggle `deck vpn on` / `deck vpn off` on hotel/public Wi-Fi.
    - **Vaultwarden**: Open `https://vault.tail04b7a1.ts.net` in the Deck browser or point the Bitwarden Flatpak at your self-hosted server URL.
+7. **Retro Game NAS, Travel Mode & On-Demand Native Ports**:
+   - **NAS-by-default**: `steamdeck-setup` configures read-only SMB3 automount at `~/Mounts/retro`, grants Flatpak emulators read-only access (`flatpak override --user --filesystem=/home/deck/Mounts/retro:ro`), and sets RetroArch `cache_directory` for `.zip` extraction on read-only mounts. Switch ES-DE anytime with `deck emu mode nas` / `deck emu mode travel` / `deck emu mode status`.
+   - **Travel packing**: `deck emu pack [sys]` fuzzy-picks games from `/mnt/retro/roms` (`Tab` multi-select, auto-packs `.m3u` multi-disc companions) onto the Deck; `deck emu unpack [sys]` removes local copies to reclaim SD space (originals stay on `vault`).
+   - **Native ports**: `deck emu port list` / `install` / `remove` manages the `.tar` native port archives in `/home/deck/Mounts/retro/roms/linux/` directly onto Deck NVMe over SMB3.
+
+### Home Cinema, Media & Android TV Projector (`hsiq` & `vault`)
+
+```bash
+# Track & sync YouTube playlists into Jellyfin (pass --max 0 for full playlist, --keep-watched to disable auto-prune):
+media playlist add "Series Name" "<youtube-playlist-url>" --video --max 0 --keep-watched
+media playlist sync            # trigger immediate sync + Jellyfin refresh
+media scan                     # manually refresh Jellyfin libraries
+jf                             # launch native jellyfin-desktop
+
+# Android TV / Google TV projector wireless ADB control:
+projector setup                # first-time wireless ADB pairing
+movie-night                    # or `projector movie` / Vicinae "Projector Movie Night"
+```
 
 ### Android Fleet Integration (`Pixel 9 Pro XL` & `Galaxy Tab S7+`)
 
@@ -636,6 +654,7 @@ direnv allow
 | `Meta + Q` | Close window |
 | `Meta + H/J/K/L` | Focus window left / down / up / right |
 | `Meta + Shift + H/J/K/L` | Quick-tile window left / down / up / right |
+| `Meta + T` | Open KWin custom tile editor (50/50 layout, `Shift + Drag` to tile) |
 | `Meta + Shift + F` / `Meta + F` | Maximize / Fullscreen window |
 | `Meta + 1..0` | Switch to desktop 1–10 (in dual-monitor mode, `1–9` switch external monitor; `0` focuses static `eDP-*`) |
 | `Meta + Shift + 1..0` | Move window to desktop 1–10 (in dual-monitor mode, `0` sends window to static `eDP-*`) |
@@ -655,6 +674,9 @@ direnv allow
 | `<prefix> h/j/k/l` | Resize pane by 5 cells |
 | `<prefix> \|` / `<prefix> -` | Split pane horizontally / vertically in current working directory |
 | `<prefix> Ctrl-s` / `<prefix> Ctrl-r` | Manually save / restore tmux session (`tmux-resurrect`; also auto-saves every 15m via `tmux-continuum`) |
+| `<prefix> f` / `<prefix> a` | Open `tmux-sessionizer` popup (projects / `agy` conversations; `Ctrl-A` / `Ctrl-P` toggles modes) |
+| `<prefix> A` | Open floating `agy agentview` popup |
+| `<prefix> r` | Reload tmux configuration |
 
 ### NixVim (`Leader = Space`)
 
@@ -663,6 +685,8 @@ direnv allow
 | `<leader>sf` / `<leader>sw` | Telescope find files / live grep |
 | `<leader>sb` / `<leader>so` | Telescope buffers / recent files |
 | `<leader>sh` / `<leader>sc` / `<leader>a` / `<leader>st` | Telescope help / commands / grep word under cursor / TODO comments |
+| `<leader>oo` / `<leader>os` / `<leader>on` | Obsidian quick switch / search vault / new note (`~/Sync/notes`) |
+| `<leader>od` / `<leader>ob` / `<leader>ot` | Obsidian today's daily note / backlinks / insert template |
 | `gd` / `gD` / `gi` / `gr` | LSP definition / declaration / implementation / references |
 | `K` / `<leader>k` | LSP hover / signature help |
 | `<leader>ca` / `<leader>rn` | LSP code action / rename |

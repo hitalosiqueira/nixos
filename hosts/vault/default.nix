@@ -114,7 +114,7 @@ in
   };
 
   # Retro game library NAS (Extreme Pro USB SSD auto-mounted with nofail at /mnt/extreme-pro,
-  # read-only NFSv4 + Samba SMB shares on LAN/Tailscale, and RomM at http://games.home + :8457).
+  # read-only Samba SMB3 share (optional NFSv4) on LAN/Tailscale, and RomM at http://games.home + :8457).
   services.vaultRetroNas = {
     enable = true;
     lanIp = "192.168.1.141";
