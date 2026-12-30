@@ -20,6 +20,8 @@ pkgs.testers.runNixOSTest {
         ../modules/linkding.nix
         ../modules/adguardhome.nix
         ../modules/bitron-gate.nix
+        ../modules/vault-portal.nix
+        ../modules/vault-metrics.nix
       ];
 
       virtualisation.memorySize = 2048;
@@ -68,9 +70,23 @@ pkgs.testers.runNixOSTest {
         ntfyUrlFile = toString (pkgs.writeText "test-bitron-ntfy-url" "http://127.0.0.1:18080/bitron-test");
       };
 
+      services.vaultPortal = {
+        enable = true;
+        lanIp = "192.168.1.141";
+        openLanAccess = true;
+      };
+      services.vaultMetrics = {
+        enable = true;
+        agent = {
+          smartmon = false;
+          publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB";
+        };
+      };
+
       environment.systemPackages = [
         pkgs.caddy
         pkgs.curl
+        pkgs.dnsutils
         pkgs.jq
         pkgs.openssh
         pkgs.python3
@@ -243,10 +259,16 @@ pkgs.testers.runNixOSTest {
     vault.succeed("test -f /var/backup/postgresql/all.sql.zstd")
     snap_count = vault.succeed("restic-vaultwarden snapshots --json | jq length").strip()
     assert snap_count == "1", f"Expected 1 Restic snapshot, got: {snap_count}"
+    latest_snap_id = vault.succeed("restic-vaultwarden snapshots --json | jq -r '.[0].short_id'").strip()
+    # Seed an older snapshot with a different path set to reproduce Restic's default
+    # (host, paths) grouping and ensure verify/heartbeat scripts still pick the newest snapshot.
+    vault.succeed('restic-vaultwarden backup --time "2020-01-01 00:00:00" /var/backup/vaultwarden')
     snap_paths = vault.succeed("restic-vaultwarden ls latest")
     assert "/var/backup/postgresql/all.sql.zstd" in snap_paths, snap_paths
     assert "/var/lib/linkding" in snap_paths, snap_paths
+    assert "/var/lib/beszel-hub" in snap_paths, snap_paths
     verify_out = vault.succeed("restic-vaultwarden-verify")
+    assert f"Latest snapshot: {latest_snap_id}" in verify_out, verify_out
     assert "SQLite integrity: ok" in verify_out, verify_out
     vault.wait_for_unit("restic-vaultwarden-verify.timer")
     vault.succeed("systemctl start restic-vaultwarden-verify.service")
@@ -284,7 +306,7 @@ pkgs.testers.runNixOSTest {
     assert '"title": "vault: weekly heartbeat"' in hb_ok, hb_ok
     assert '"priority": "low"' in hb_ok, hb_ok
     assert "Latest backup:" in hb_ok, hb_ok
-    for svc in ["postgresql: active", "ntfy-sh: active", "atuin: active", "miniflux: active", "linkding: active", "adguardhome: active", "bitron-gate: active"]:
+    for svc in ["postgresql: active", "ntfy-sh: active", "atuin: active", "miniflux: active", "linkding: active", "adguardhome: active", "bitron-gate: active", "glance: active", "beszel-hub: active", "beszel-agent: active"]:
         assert svc in hb_ok, f"Expected {svc} in heartbeat body: {hb_ok}"
 
     vault.succeed("systemctl stop vaultwarden.service")
@@ -319,5 +341,32 @@ pkgs.testers.runNixOSTest {
     vault.wait_for_file("/run/ntfy-received.json")
     cr_weekly = vault.succeed("cat /run/ntfy-received.json")
     assert "Weekly reset & house schedule" in cr_weekly, cr_weekly
+
+    # 10. Glance homelab portal (:8082 / LAN vault.home & home.home) and Beszel live metrics (:8092 / agent :45876)
+    for unit, port in [("glance.service", 8082), ("beszel-hub.service", 8092), ("beszel-agent.service", 45876)]:
+        vault.wait_for_unit(unit)
+        vault.wait_for_open_port(port)
+        svc_listen = vault.succeed(f"ss -tlnH 'sport = :{port}'")
+        assert f"127.0.0.1:{port}" in svc_listen, f"Expected {unit} on 127.0.0.1:{port}, got: {svc_listen}"
+        assert f"0.0.0.0:{port}" not in svc_listen, f"{unit} should not bind 0.0.0.0: {svc_listen}"
+        on_fail = vault.succeed(f"systemctl show {unit} -p OnFailure --value").strip()
+        assert "notify-failure@" in on_fail, f"Expected OnFailure on {unit}, got: {on_fail}"
+
+    glance_local = vault.wait_until_succeeds("curl -fsS http://127.0.0.1:8082/")
+    assert "Vault" in glance_local, "Expected 'Vault' page title from Glance"
+    glance_home = vault.succeed("curl -fsS -H 'Host: vault.home' http://127.0.0.1:80/")
+    assert "Vault" in glance_home, "Expected 'Vault' page title via vault.home"
+    glance_home2 = vault.succeed("curl -fsS -H 'Host: home.home' http://127.0.0.1:80/")
+    assert "Vault" in glance_home2, "Expected 'Vault' page title via home.home"
+    vault.wait_until_succeeds("curl -fsS http://127.0.0.1:8092/ >/dev/null")
+
+    for host in ["vault.home", "home.home"]:
+        ans = vault.wait_until_succeeds(f"dig +short +time=2 +tries=1 @127.0.0.1 {host} A | tr -d '\\n'")
+        assert ans == "192.168.1.141", f"Expected {host} -> 192.168.1.141, got: {ans!r}"
+
+    fw_portal = vault.succeed("nft list table inet nixos-fw")
+    ts_portal = "\n".join(line for line in fw_portal.splitlines() if 'iifname "tailscale0"' in line and "accept" in line)
+    for port in ["8442", "8456"]:
+        assert port in ts_portal, f"Expected Tailscale port {port} in nftables rules:\n{fw_portal}"
   '';
 }

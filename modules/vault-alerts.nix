@@ -15,6 +15,11 @@ let
   ytSyncEnabled =
     lib.attrByPath [ "services" "vaultMedia" "enable" ] false config
     && lib.attrByPath [ "services" "vaultMedia" "ytSync" "enable" ] false config;
+  enabledVpnNetns = map (name: "vpn-netns-${name}") (
+    builtins.attrNames (
+      lib.filterAttrs (_: inst: inst.enable) (lib.attrByPath [ "services" "vpnNetns" ] { } config)
+    )
+  );
   effectiveUrlFile =
     if cfg.urlFile != null then cfg.urlFile else config.sops.secrets."alerts/ntfy_url".path;
 
@@ -37,6 +42,10 @@ let
   ++ lib.optional config.services.bazarr.enable "bazarr"
   ++ lib.optional config.services.prowlarr.enable "prowlarr"
   ++ lib.optional config.services.qbittorrent.enable "qbittorrent"
+  ++ enabledVpnNetns
+  ++ lib.optional config.services.glance.enable "glance"
+  ++ lib.optional config.services.beszel.hub.enable "beszel-hub"
+  ++ lib.optional config.services.beszel.agent.enable "beszel-agent"
   ++ lib.optional config.services.syncthing.enable "syncthing"
   ++ lib.optional cfg.smartd.enable "smartd";
 
@@ -73,7 +82,7 @@ let
 
       RESTIC_BIN="/run/current-system/sw/bin/restic-vaultwarden"
       if [ -x "$RESTIC_BIN" ]; then
-        SNAP_TIME="$("$RESTIC_BIN" --no-lock --cache-dir /var/cache/vault-heartbeat snapshots --latest 1 --json 2>/dev/null | jq -r '.[0].time // empty' || true)"
+        SNAP_TIME="$("$RESTIC_BIN" --no-lock --cache-dir /var/cache/vault-heartbeat snapshots --latest 1 --json 2>/dev/null | jq -r 'max_by(.time).time // empty' || true)"
         if [ -n "$SNAP_TIME" ]; then
           SNAP_EPOCH="$(date -d "$SNAP_TIME" +%s 2>/dev/null || echo 0)"
           NOW_EPOCH="$(date +%s)"
@@ -235,6 +244,10 @@ in
         ++ lib.optional config.services.bazarr.enable "bazarr"
         ++ lib.optional config.services.prowlarr.enable "prowlarr"
         ++ lib.optional config.services.qbittorrent.enable "qbittorrent"
+        ++ enabledVpnNetns
+        ++ lib.optional config.services.glance.enable "glance"
+        ++ lib.optional config.services.beszel.hub.enable "beszel-hub"
+        ++ lib.optional config.services.beszel.agent.enable "beszel-agent"
         ++ lib.optional ytSyncEnabled "vault-yt-sync"
         ++ lib.optional config.services.syncthing.enable "syncthing"
         ++ lib.optional (choreEnabled && choreDaily != null) "chore-reminders-daily"

@@ -979,6 +979,40 @@ else
 fi
 
 echo ""
+echo "=== Configuring vault Retro Library SMB3 Automount (~/Mounts/retro) ==="
+mkdir -p "$HOME/Mounts/retro"
+sudo tee /etc/systemd/system/home-deck-Mounts-retro.mount >/dev/null <<'RETRO_MOUNT_EOF'
+[Unit]
+Description=Vault Retro Game Library (SMB3 read-only)
+After=network-online.target
+
+[Mount]
+What=//192.168.1.141/retro
+Where=/home/deck/Mounts/retro
+Type=cifs
+Options=ro,guest,vers=3.1.1,nofail,soft,iocharset=utf8,file_mode=0444,dir_mode=0555
+TimeoutSec=5s
+
+[Install]
+WantedBy=multi-user.target
+RETRO_MOUNT_EOF
+
+sudo tee /etc/systemd/system/home-deck-Mounts-retro.automount >/dev/null <<'RETRO_AUTOMOUNT_EOF'
+[Unit]
+Description=Automount Vault Retro Game Library (SMB3 read-only)
+
+[Automount]
+Where=/home/deck/Mounts/retro
+TimeoutIdleSec=300
+
+[Install]
+WantedBy=multi-user.target
+RETRO_AUTOMOUNT_EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now home-deck-Mounts-retro.automount
+
+echo ""
 echo "=== Setup Complete ==="
 "${TS_BIN_DIR}/tailscale" status || true
 echo ""

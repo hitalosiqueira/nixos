@@ -1,6 +1,14 @@
-{ pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   identity = import ../../lib/identity.nix;
+  metricsCfg = config.workstation.metricsAgent;
+  metricsAgentReady =
+    metricsCfg.enable && (metricsCfg.publicKey != "" || metricsCfg.environmentFile != null);
 
   syshealth = pkgs.writeShellApplication {
     name = "syshealth";
@@ -98,9 +106,16 @@ let
       for svc in tailscaled usbguard boltd earlyoom smartd pcscd fwupd systemd-resolved syncthing; do
         printf '%-20s %s\n' "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
       done
+      if systemctl cat beszel-agent.service >/dev/null 2>&1; then
+        printf '%-20s %s\n' "beszel-agent" "$(systemctl is-active beszel-agent 2>/dev/null || true)"
+      fi
 
       section "Timers (Backups & Maintenance)"
-      systemctl list-timers --all --no-pager | grep -E 'NEXT|restic|workstation-backup|nix-gc|podman-prune|fstrim' || true
+      systemctl list-timers --all --no-pager | grep -E 'NEXT|restic|workstation-backup|nix-gc|nh-clean|podman-prune|fstrim' || true
+      USER_TIMERS="$(systemctl --user list-timers --all --no-pager 2>/dev/null | grep -E 'podman-prune' || true)"
+      if [ -n "$USER_TIMERS" ]; then
+        printf 'User timers:\n%s\n' "$USER_TIMERS"
+      fi
       for unit in restic-backups-workstation.service restic-workstation-verify.service workstation-backup-check.service; do
         if systemctl cat "$unit" >/dev/null 2>&1; then
           RESULT="$(systemctl show "$unit" -p Result --value 2>/dev/null || true)"
@@ -143,6 +158,9 @@ let
 
       section "Disk Usage"
       df -h / /boot 2>/dev/null || df -h /
+      GEN_COUNT="$(find /nix/var/nix/profiles -maxdepth 1 -name 'system-*-link' 2>/dev/null | wc -l)"
+      printf 'System generations: %s\n' "$GEN_COUNT"
+      journalctl --disk-usage 2>/dev/null || true
 
       if [ -d /sys/class/power_supply/BAT0 ]; then
         section "Battery"
@@ -171,7 +189,7 @@ let
 
         section "Recent Workstation Restic Snapshots (sudo)"
         if [ -x /run/current-system/sw/bin/restic-workstation ]; then
-          /run/wrappers/bin/sudo /run/current-system/sw/bin/restic-workstation snapshots --latest 3 || true
+          /run/wrappers/bin/sudo /run/current-system/sw/bin/restic-workstation snapshots --latest 3 --group-by host || true
         else
           echo "restic-workstation not configured on this host"
         fi
@@ -191,9 +209,9 @@ let
           if [ -d /srv/media ]; then
             echo "Media:   $(du -sh /srv/media 2>/dev/null | awk "{print \$1}") (/srv/media)"
           fi
-          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding adguardhome bitron-gate jellyfin seerr sonarr radarr bazarr prowlarr qbittorrent smartd; do
+          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding adguardhome bitron-gate jellyfin seerr sonarr radarr bazarr prowlarr qbittorrent vpn-netns-wg-torrent glance beszel-hub beszel-agent smartd; do
             if systemctl cat "$svc.service" >/dev/null 2>&1; then
-              printf "%-16s %s\n" "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
+              printf "%-22s %s\n" "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
             fi
           done
         ' || echo "Unable to reach vault over SSH"
@@ -226,5 +244,55 @@ let
   };
 in
 {
-  environment.systemPackages = [ syshealth ];
+  options.workstation.metricsAgent = {
+    enable = lib.mkEnableOption "Beszel live metrics agent listening on tailscale0 only";
+
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = 45876;
+      description = "TCP port on which Beszel Agent listens (allowed on tailscale0 only).";
+    };
+
+    smartmon = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable NVMe/SATA S.M.A.R.T. health telemetry in Beszel Agent.";
+    };
+
+    publicKey = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      description = "Public SSH key displayed by Beszel Hub during first-run setup (agent activates once set).";
+    };
+
+    environmentFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional environment file containing KEY=... for Beszel Agent.";
+    };
+  };
+
+  config = {
+    environment.systemPackages = [ syshealth ];
+
+    services.beszel.agent = lib.mkIf metricsAgentReady (
+      {
+        enable = true;
+        openFirewall = false;
+        smartmon.enable = metricsCfg.smartmon;
+        environment = {
+          LISTEN = toString metricsCfg.port;
+        }
+        // lib.optionalAttrs (metricsCfg.publicKey != "") {
+          KEY = metricsCfg.publicKey;
+        };
+      }
+      // lib.optionalAttrs (metricsCfg.environmentFile != null) {
+        inherit (metricsCfg) environmentFile;
+      }
+    );
+
+    networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts =
+      lib.optional metricsAgentReady metricsCfg.port;
+  };
 }

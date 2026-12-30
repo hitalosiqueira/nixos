@@ -7,6 +7,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Command | Action |
 | :--- | :--- |
 | `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
+| `clean` | Prune old NixOS & user generations and run GC (`nh clean all --keep 10`) |
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
 | `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `sunshine`, `second-screen`, `emu`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
 | `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`, `sync-pair`; serial-isolated, Zsh tab-completed) |
@@ -107,11 +108,13 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Check & apply firmware updates (LVFS) | `fwupdmgr get-updates` / `fwupdmgr update` |
 | Toggle laptop battery charge cap (~80% vs 100%) | `battery-mode status` / `sudo battery-mode conservation` / `sudo battery-mode full` |
 | Noise-canceling microphone (PipeWire RNNoise) | Select **Noise Canceling Microphone** in KDE Plasma Audio Settings or browser/call apps (0% idle CPU) |
-| Access self-hosted `vault` services | Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`): Vaultwarden `:443`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446`, AdGuard Home `:8447`, Bitron Gate `:8448` (opt-in), Jellyfin `:8449`, Seerr `:8450`, Sonarr `:8451`, Radarr `:8452`, Bazarr `:8453`, Prowlarr `:8454`, qBittorrent `:8455` (opt-in). Home LAN Wi-Fi: `http://media.home` (`:8096` / `7359/udp`) & `http://requests.home` |
+| Access self-hosted `vault` services | Tailscale HTTPS (`https://vault.tail04b7a1.ts.net`): Vaultwarden `:443`, Glance Portal `:8442`, ntfy `:8443`, Atuin `:8444`, Miniflux `:8445`, Linkding `:8446`, AdGuard Home `:8447`, Bitron Gate `:8448` (opt-in), Jellyfin `:8449`, Seerr `:8450`, Sonarr `:8451`, Radarr `:8452`, Bazarr `:8453`, Prowlarr `:8454`, qBittorrent `:8455` (opt-in WireGuard netns), Beszel Metrics `:8456`, RomM Retro Games `:8457`. Home LAN Wi-Fi: `http://vault.home` (`home.home`), `http://media.home` (`:8096` / `7359/udp`), `http://requests.home`, `http://games.home`, & retro library auto-mounted at `/mnt/retro` (`hsiq`) / `~/Mounts/retro` (`steamdeck`) or `//192.168.1.141/retro` (SMB) |
+| Verify WireGuard netns kill-switch on `vault` | `ssh vault 'sudo vpn-netns-check wg-torrent --ip'` (checks interfaces, routes, WireGuard handshake, DNS, `nftables`, and external VPN IP) |
 | Trigger Bitron Gate API (`:8448`, Bearer auth) | `curl -H "Authorization: Bearer $TOKEN" https://vault.tail04b7a1.ts.net:8448/api/v1/status` / `POST /api/v1/unlock` / `POST /api/v1/arm` / `POST /api/v1/disarm` |
 | Bootstrap `vault` Miniflux / Linkding / Atuin accounts | `ssh -t vault 'sudo miniflux-manage -create-admin'` / `ssh -t vault 'sudo linkding-manage createsuperuser'` / `atuin register && atuin sync` |
 | Mirror / webcam / manage Android (`pixel-9-pro-xl`, `tab-s7-de-hitalo`) | `phone mirror`/`webcam`/`sync-pair`, `tablet mirror`/`sync-pair` (`--tailscale`, Vicinae entries, multi-device ADB serial-isolated), plus Tailscale-only KDE Connect (`kdeconnect-sync-peers` registers both + Steam Deck; add `100.69.146.0` on Android) |
 | Pair always-on Syncthing peer on `vault` | `ssh -L 8385:127.0.0.1:8384 vault` → open `http://127.0.0.1:8385` (Tailscale-only port `22000`) |
+| Travel router (`Cudy TR1200`, stock firmware) | `http://192.168.10.1` (`http://cudy.net`): flip physical VPN switch **OFF** → **WISP** to join hotel Wi-Fi & clear captive portal → flip VPN **ON**; private `192.168.10.0/24` LAN keeps `deck stream --lan`, `deck second-screen`, and wireless `scrcpy` working behind hotel isolation |
 
 ## Steam Deck (SteamOS)
 

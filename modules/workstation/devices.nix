@@ -49,6 +49,32 @@ in
       default = false;
       description = "Enable v4l2loopback (/dev/video10, 'Pixel Webcam') for using an Android phone as a Linux webcam via scrcpy.";
     };
+
+    retroMount = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Auto-mount vault's read-only SMB3 (CIFS) retro game library on demand (nofail + idle-timeout).";
+      };
+
+      server = lib.mkOption {
+        type = lib.types.str;
+        default = "192.168.1.141";
+        description = "IP or hostname of vault serving the SMB3 retro share.";
+      };
+
+      share = lib.mkOption {
+        type = lib.types.str;
+        default = "retro";
+        description = "Samba share name on vault for the retro library.";
+      };
+
+      mountPoint = lib.mkOption {
+        type = lib.types.str;
+        default = "/mnt/retro";
+        description = "Local mount point for the retro game library.";
+      };
+    };
   };
 
   config = lib.mkMerge [
@@ -125,6 +151,29 @@ in
         '';
       };
       users.users.${identity.username}.extraGroups = [ "video" ];
+    })
+
+    (lib.mkIf cfg.retroMount.enable {
+      boot.supportedFilesystems = [ "cifs" ];
+      environment.systemPackages = [ pkgs.cifs-utils ];
+      fileSystems.${cfg.retroMount.mountPoint} = {
+        device = "//${cfg.retroMount.server}/${cfg.retroMount.share}";
+        fsType = "cifs";
+        options = [
+          "ro"
+          "guest"
+          "vers=3.1.1"
+          "noauto"
+          "nofail"
+          "soft"
+          "iocharset=utf8"
+          "file_mode=0444"
+          "dir_mode=0555"
+          "x-systemd.automount"
+          "x-systemd.idle-timeout=300"
+          "x-systemd.mount-timeout=5s"
+        ];
+      };
     })
   ];
 }

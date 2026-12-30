@@ -182,6 +182,7 @@ in
 
         shellAliases = lib.mkIf cfg.enablePersonalAliases {
           update = "nh os switch ~/nixos";
+          clean = "nh clean all --keep 10";
           deploy-vault = "deploy ~/nixos#vault";
           stream-on = "ssh steamdeck 'systemctl --user start sunshine'";
           stream-off = "ssh steamdeck 'systemctl --user stop sunshine'";

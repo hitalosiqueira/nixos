@@ -63,11 +63,6 @@ in
   };
   programs.nix-index-database.comma.enable = true;
 
-  programs.nh = {
-    enable = true;
-    flake = "/home/${identity.username}/nixos";
-  };
-
   myNixvim.enable = true;
   myTmux.enable = true;
   myKitty.enable = true;

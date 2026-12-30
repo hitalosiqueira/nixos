@@ -40,7 +40,7 @@ let
       trap 'rm -rf "$TMP_DIR"' EXIT
 
       echo "==> Checking latest Vaultwarden snapshot..."
-      SNAP_ID="$("$RESTIC_BIN" --no-lock snapshots --latest 1 --json | jq -r '.[0].short_id // empty')"
+      SNAP_ID="$("$RESTIC_BIN" --no-lock snapshots --latest 1 --json | jq -r 'max_by(.time).short_id // empty')"
       if [ -z "$SNAP_ID" ]; then
         echo "ERROR: No snapshots found in Vaultwarden Restic repository." >&2
         exit 1
@@ -171,6 +171,7 @@ in
       ++ lib.optional config.services.radarr.enable config.services.radarr.dataDir
       ++ lib.optional config.services.bazarr.enable config.services.bazarr.dataDir
       ++ lib.optional config.services.prowlarr.enable "/var/lib/private/prowlarr"
+      ++ lib.optional config.services.beszel.hub.enable config.services.beszel.hub.dataDir
       ++ lib.optional (
         lib.attrByPath [ "services" "vaultMedia" "enable" ] false config
         && lib.attrByPath [ "services" "vaultMedia" "ytSync" "enable" ] false config
@@ -196,6 +197,7 @@ in
         "--read-data-subset=10%"
       ];
       pruneOpts = [
+        "--group-by host"
         "--keep-daily 7"
         "--keep-weekly 4"
         "--keep-monthly 6"

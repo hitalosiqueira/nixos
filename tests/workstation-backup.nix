@@ -65,12 +65,18 @@ pkgs.testers.runNixOSTest {
     hsiq.succeed("systemctl start restic-backups-workstation.service")
     snap_count = hsiq.succeed("restic-workstation snapshots --json | jq length").strip()
     assert snap_count == "1", f"Expected 1 snapshot, got: {snap_count}"
+    latest_snap_id = hsiq.succeed("restic-workstation snapshots --json | jq -r '.[0].short_id'").strip()
+
+    # Seed an older snapshot with a different path set to reproduce Restic's default
+    # (host, paths) grouping and ensure verify/freshness scripts still pick the newest snapshot.
+    hsiq.succeed('restic-workstation backup --time "2020-01-01 00:00:00" /home/hsiq/Documents')
 
     hsiq.succeed("restic-workstation restore latest --target /tmp/ws-restore")
     assert hsiq.succeed("cat /tmp/ws-restore/home/hsiq/Documents/notes.txt").strip() == "important-document"
     assert hsiq.succeed("cat /tmp/ws-restore/home/hsiq/.ssh/id_test").strip() == "private-key-placeholder"
     hsiq.fail("test -e /tmp/ws-restore/home/hsiq/Projects/app/.direnv/cache.txt")
     verify_out = hsiq.succeed("restic-workstation-verify")
+    assert f"Latest snapshot: {latest_snap_id}" in verify_out, verify_out
     assert "bytes restored, cleaned up on exit" in verify_out, verify_out
 
     # 3. Start mock ntfy HTTP server

@@ -24,7 +24,13 @@ in
       automatic = lib.mkDefault true;
       dates = lib.mkDefault "weekly";
       options = lib.mkDefault "--delete-older-than 14d";
+      randomizedDelaySec = lib.mkDefault "45m";
     };
+  };
+
+  systemd.services.nix-gc.serviceConfig = {
+    IOSchedulingClass = lib.mkDefault "idle";
+    Nice = lib.mkDefault 19;
   };
 
   time.timeZone = "Europe/Lisbon";
@@ -81,11 +87,18 @@ in
     '';
   };
 
-  # Enable periodic SSD/NVMe TRIM and cap systemd-journald disk usage.
+  # Clear /tmp on reboot and enable periodic SSD/NVMe TRIM.
+  boot.tmp.cleanOnBoot = lib.mkDefault true;
   services.fstrim.enable = lib.mkDefault true;
 
+  # Cap systemd-journald and systemd-coredump disk usage.
   services.journald.settings.Journal = {
     SystemMaxUse = lib.mkDefault "500M";
+  };
+
+  systemd.coredump.settings.Coredump = {
+    MaxUse = lib.mkDefault "500M";
+    KeepFree = lib.mkDefault "2G";
   };
 
   # Compressed in-RAM swap protects both workstations and headless servers from OOM kills.

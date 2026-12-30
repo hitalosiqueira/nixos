@@ -33,6 +33,25 @@ in
         extraSpecialArgs = { inherit inputs; };
       };
 
+      # Use nh clean on workstations (prunes both system and user profiles with count + age retention).
+      nix.gc.automatic = false;
+
+      programs.nh = {
+        enable = true;
+        flake = "/home/${identity.username}/nixos";
+        clean = {
+          enable = true;
+          dates = "weekly";
+          extraArgs = "--keep 10 --keep-since 3d";
+        };
+      };
+
+      systemd.services.nh-clean.serviceConfig = {
+        IOSchedulingClass = "idle";
+        Nice = 19;
+      };
+      systemd.timers.nh-clean.timerConfig.RandomizedDelaySec = "45m";
+
       programs.gnupg.agent = {
         enable = true;
         enableSSHSupport = false;

@@ -20,6 +20,9 @@ in
     ../../modules/adguardhome.nix
     ../../modules/bitron-gate.nix
     ../../modules/media-server.nix
+    ../../modules/vault-portal.nix
+    ../../modules/vault-metrics.nix
+    ../../modules/retro-nas.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -87,13 +90,36 @@ in
   };
 
   # Self-hosted home media stack (Jellyfin :8449 + LAN media.home, Seerr :8450 + LAN requests.home,
-  # and Tailscale-only Sonarr/Radarr/Bazarr/Prowlarr :8451-8454). qBittorrent (:8455) stays
-  # opt-in disabled until a dedicated VPN tunnel is configured.
+  # and Tailscale-only Sonarr/Radarr/Bazarr/Prowlarr :8451-8454). qBittorrent (:8455) isolates
+  # torrent traffic inside a fail-closed WireGuard netns (vpn.enable = true by default); keep
+  # disabled until you add vpn/wg_private_key to secrets/vault.yaml and set vpn.addresses + vpn.peer.
   services.vaultMedia = {
     enable = true;
     lanIp = "192.168.1.141";
     openLanAccess = true;
     arr.qbittorrent.enable = false;
+  };
+
+  # Glance homelab portal (Tailscale :8442 + LAN http://vault.home & http://home.home).
+  services.vaultPortal = {
+    enable = true;
+    lanIp = "192.168.1.141";
+    openLanAccess = true;
+  };
+
+  # Beszel live metrics hub (Tailscale :8456) + local vault agent (127.0.0.1:45876).
+  services.vaultMetrics = {
+    enable = true;
+    agent.publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIpBl6X0QGYWOQDaoJ+UoBkrZ0dBPzLsKIxQm2vjpIy7";
+  };
+
+  # Retro game library NAS (Extreme Pro USB SSD auto-mounted with nofail at /mnt/extreme-pro,
+  # read-only NFSv4 + Samba SMB shares on LAN/Tailscale, and RomM at http://games.home + :8457).
+  services.vaultRetroNas = {
+    enable = true;
+    lanIp = "192.168.1.141";
+    openLanAccess = true;
+    romm.useSopsEnv = true;
   };
 
   system.stateVersion = "26.05";

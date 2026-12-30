@@ -253,6 +253,27 @@ in
 
       systemd.user.sockets.podman.wantedBy = [ "sockets.target" ];
 
+      # Rootless Podman uses a per-user store not touched by system podman-prune.
+      systemd.user.services.podman-prune = {
+        description = "Prune rootless Podman resources";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.podman}/bin/podman system prune --force --filter until=168h";
+          IOSchedulingClass = "idle";
+          Nice = 19;
+        };
+      };
+
+      systemd.user.timers.podman-prune = {
+        description = "Weekly rootless Podman prune";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = "weekly";
+          Persistent = true;
+          RandomizedDelaySec = "45m";
+        };
+      };
+
       environment.systemPackages = [ pkgs.podman-compose ];
     })
 

@@ -40,7 +40,7 @@ let
 
       WARN=""
       if [ -x "$RESTIC_BIN" ]; then
-        SNAP_TIME="$("$RESTIC_BIN" --no-lock --cache-dir /var/cache/workstation-backup-check snapshots --latest 1 --json 2>/dev/null | jq -r '.[0].time // empty' || true)"
+        SNAP_TIME="$("$RESTIC_BIN" --no-lock --cache-dir /var/cache/workstation-backup-check snapshots --latest 1 --json 2>/dev/null | jq -r 'max_by(.time).time // empty' || true)"
         if [ -n "$SNAP_TIME" ]; then
           SNAP_EPOCH="$(date -d "$SNAP_TIME" +%s 2>/dev/null || echo 0)"
           AGE_HOURS=$(( (NOW_EPOCH - SNAP_EPOCH) / 3600 ))
@@ -104,7 +104,7 @@ let
       trap 'rm -rf "$TMP_DIR"' EXIT
 
       echo "==> Checking latest workstation snapshot..."
-      SNAP_ID="$("$RESTIC_BIN" --no-lock snapshots --latest 1 --json | jq -r '.[0].short_id // empty')"
+      SNAP_ID="$("$RESTIC_BIN" --no-lock snapshots --latest 1 --json | jq -r 'max_by(.time).short_id // empty')"
       if [ -z "$SNAP_ID" ]; then
         echo "ERROR: No snapshots found in workstation Restic repository." >&2
         exit 1
@@ -353,6 +353,7 @@ in
         "--read-data-subset=5%"
       ];
       pruneOpts = [
+        "--group-by host"
         "--keep-daily 7"
         "--keep-weekly 4"
         "--keep-monthly 6"

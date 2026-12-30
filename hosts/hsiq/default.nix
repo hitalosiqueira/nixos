@@ -33,7 +33,13 @@ in
       tailscaleOnly = true;
     };
     phoneWebcam.enable = true;
+    retroMount.enable = true;
     anonVm.enable = true;
+    # Beszel live metrics agent (tailscale0:45876 only).
+    metricsAgent = {
+      enable = true;
+      publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIpBl6X0QGYWOQDaoJ+UoBkrZ0dBPzLsKIxQm2vjpIy7";
+    };
     usbguard = {
       enable = true;
       rules = ''
@@ -50,6 +56,8 @@ in
         allow id 18d1:* serial "48191FDAS001CQ"
         # Samsung Galaxy Tab S7+ (serial-pinned across MTP/PTP/ADB USB modes)
         allow id 04e8:* serial "R52R90BMA4B"
+        # SanDisk Extreme Pro external SSD (pinned by serial, USB 3.x descriptor hash, and mass-storage/UAS interfaces)
+        allow id 0781:55af serial "323534334352343030343135" name "Extreme Pro 55AF" hash "gzsu6lYy9fGXAMWMoUYGm7HCiYRGnAwgzO8hSVzBw7Y=" with-interface equals { 08:06:50 08:06:62 }
       '';
     };
   };

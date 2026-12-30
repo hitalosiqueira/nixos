@@ -49,7 +49,23 @@ pkgs.testers.runNixOSTest {
         lanIp = "192.168.1.141";
         openLanAccess = true;
         hardwareTranscoding.enable = false;
-        arr.qbittorrent.enable = false;
+        arr.qbittorrent = {
+          enable = true;
+          vpn = {
+            enable = true;
+            addresses = [ "10.64.0.2/32" ];
+            dns = [ "10.64.0.1" ];
+            # Deterministic non-secret test key (32 bytes of 0x01) for offline VM netns verification.
+            privateKeyFile = toString (
+              pkgs.writeText "test-wg-key" "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+            );
+            forwardedPort = 51413;
+            peer = {
+              publicKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+              endpoint = "127.0.0.1:51820";
+            };
+          };
+        };
       };
 
       environment.systemPackages = [
@@ -89,8 +105,34 @@ pkgs.testers.runNixOSTest {
     jf_fail = vault.succeed("systemctl show jellyfin.service -p OnFailure --value").strip()
     assert "notify-failure@" in jf_fail, f"Expected OnFailure on jellyfin.service, got: {jf_fail}"
 
-    # qBittorrent remains disabled by default until a VPN tunnel is configured
-    vault.fail("systemctl is-active qbittorrent.service")
+    # qBittorrent runs inside isolated WireGuard netns (wg-torrent) with systemd-socket-proxyd WebUI bridge
+    vault.wait_for_unit("vpn-netns-wg-torrent.service")
+    vault.wait_for_unit("vpn-netns-wg-torrent-proxy-8085.socket")
+    vault.wait_for_unit("qbittorrent.service")
+    vault.wait_for_open_port(8085)
+
+    netns_ifaces = vault.succeed("ip netns exec wg-torrent ip -o link show | awk -F': ' '{print $2}' | cut -d'@' -f1").strip().splitlines()
+    assert set(netns_ifaces) == {"lo", "wg0"}, f"Expected only lo and wg0 inside wg-torrent, got: {netns_ifaces}"
+    assert vault.succeed("ip netns exec wg-torrent sysctl -n net.ipv6.conf.all.disable_ipv6").strip() == "1"
+    assert "nameserver 10.64.0.1" in vault.succeed("cat /etc/netns/wg-torrent/resolv.conf")
+    netns_nft = vault.succeed("ip netns exec wg-torrent nft list ruleset")
+    assert "policy drop" in netns_nft, netns_nft
+    assert "51413" in netns_nft, netns_nft
+    vault.succeed("vpn-netns-check wg-torrent")
+
+    qbit_ns = vault.succeed("systemctl show qbittorrent.service -p NetworkNamespacePath --value").strip()
+    assert qbit_ns == "/var/run/netns/wg-torrent", f"Expected qbittorrent in wg-torrent netns, got: {qbit_ns}"
+    qbit_fail = vault.succeed("systemctl show qbittorrent.service -p OnFailure --value").strip()
+    assert "notify-failure@" in qbit_fail, f"Expected OnFailure on qbittorrent.service, got: {qbit_fail}"
+    vpn_fail = vault.succeed("systemctl show vpn-netns-wg-torrent.service -p OnFailure --value").strip()
+    assert "notify-failure@" in vpn_fail, f"Expected OnFailure on vpn-netns-wg-torrent.service, got: {vpn_fail}"
+
+    # Host loopback socket proxy reaches qBittorrent WebUI inside wg-torrent without any veth/IP route
+    qbit_listen = vault.succeed("ss -tlnH 'sport = :8085'")
+    assert "127.0.0.1:8085" in qbit_listen, f"Expected socket proxy on 127.0.0.1:8085, got: {qbit_listen}"
+    assert "0.0.0.0:8085" not in qbit_listen, f"Socket proxy should not bind 0.0.0.0: {qbit_listen}"
+    qbit_body = vault.wait_until_succeeds("curl -fsS http://127.0.0.1:8085/")
+    assert "qbittorrent" in qbit_body.lower(), f"Expected qBittorrent WebUI HTML, got: {qbit_body[:200]}"
 
     # 2. Caddy validates cleanly and proxies LAN HTTP hostnames (media.home, requests.home)
     vault.wait_for_unit("caddy.service")
@@ -107,13 +149,12 @@ pkgs.testers.runNixOSTest {
         ans = vault.wait_until_succeeds(f"dig +short +time=2 +tries=1 @127.0.0.1 {host} A | tr -d '\\n'")
         assert ans == "192.168.1.141", f"Expected {host} -> 192.168.1.141, got: {ans!r}"
 
-    # 4. Firewall allows LAN HTTP/Jellyfin/discovery and Tailscale-only admin ports (no 8455 since qbit disabled)
+    # 4. Firewall allows LAN HTTP/Jellyfin/discovery and Tailscale-only admin ports (including 8455 for qBittorrent)
     fw = vault.succeed("nft list table inet nixos-fw")
     fw_lines = fw.splitlines()
     ts_blob = "\n".join(line for line in fw_lines if 'iifname "tailscale0"' in line and "accept" in line)
-    for port in ["8449", "8450", "8451", "8452", "8453", "8454"]:
+    for port in ["8449", "8450", "8451", "8452", "8453", "8454", "8455"]:
         assert port in ts_blob, f"Expected Tailscale port {port} in nftables rules:\n{fw}"
-    assert "8455" not in ts_blob, f"Did not expect disabled qBittorrent port 8455 in nftables rules:\n{fw}"
     assert any("tcp dport" in line and "80" in line and "8096" in line and "accept" in line for line in fw_lines) or (
         any("tcp dport" in line and "80" in line and "accept" in line for line in fw_lines)
         and any("tcp dport" in line and "8096" in line and "accept" in line for line in fw_lines)
@@ -159,5 +200,10 @@ pkgs.testers.runNixOSTest {
     assert "/var/lib/private/prowlarr/prowlarr.db" in snap_paths, snap_paths
     assert "/srv/media" not in snap_paths, f"/srv/media must be excluded from Restic backups:\n{snap_paths}"
     assert "sample.mkv" not in snap_paths, f"Media files must be excluded from Restic backups:\n{snap_paths}"
+
+    # 7. Kill-switch verification: stopping vpn-netns-wg-torrent immediately stops qbittorrent and tears down netns
+    vault.succeed("systemctl stop vpn-netns-wg-torrent.service")
+    vault.fail("systemctl is-active qbittorrent.service")
+    vault.fail("ip netns list | awk '{print $1}' | grep -qx wg-torrent")
   '';
 }

@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -14,6 +15,14 @@ let
   bazarrEnabled = arrEnabled && cfg.arr.bazarr.enable;
   prowlarrEnabled = arrEnabled && cfg.arr.prowlarr.enable;
   qbitEnabled = arrEnabled && cfg.arr.qbittorrent.enable;
+  qbitVpn = cfg.arr.qbittorrent.vpn;
+  qbitVpnEnabled = qbitEnabled && qbitVpn.enable;
+  qbitVpnUseSops = qbitVpnEnabled && qbitVpn.privateKeyFile == null;
+  effectiveQbitPrivateKeyFile =
+    if qbitVpn.privateKeyFile != null then
+      qbitVpn.privateKeyFile
+    else
+      config.sops.secrets."vpn/wg_private_key".path;
   ytSyncEnabled = cfg.ytSync.enable;
   ytSyncStateDir = "/var/lib/vault-yt-sync";
 
@@ -237,6 +246,11 @@ let
     );
 in
 {
+  imports = [
+    inputs.sops-nix.nixosModules.sops
+    ./vpn-netns.nix
+  ];
+
   options.services.vaultMedia = {
     enable = lib.mkEnableOption "self-hosted Jellyfin, Seerr, and *arr home media stack on vault";
 
@@ -354,6 +368,90 @@ in
           type = lib.types.port;
           default = 6881;
           description = "BitTorrent peer listening port when qBittorrent is enabled.";
+        };
+
+        vpn = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+            description = "Isolate qBittorrent inside a dedicated WireGuard network namespace with fail-closed nftables kill-switch.";
+          };
+
+          netnsName = lib.mkOption {
+            type = lib.types.str;
+            default = "wg-torrent";
+            description = "Name of the WireGuard network namespace used to isolate qBittorrent.";
+          };
+
+          addresses = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+            example = [ "10.64.0.2/32" ];
+            description = "WireGuard tunnel CIDR address(es) assigned inside the qBittorrent netns.";
+          };
+
+          dns = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ "10.64.0.1" ];
+            description = "VPN DNS server(s) bind-mounted as /etc/resolv.conf inside the qBittorrent netns.";
+          };
+
+          disableIPv6 = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+            description = "Disable IPv6 inside the qBittorrent netns to prevent IPv6 leaks.";
+          };
+
+          sopsFile = lib.mkOption {
+            type = lib.types.path;
+            default = ../secrets/vault.yaml;
+            description = "Path to the sops-encrypted YAML file containing vpn/wg_private_key.";
+          };
+
+          privateKeyFile = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "Optional override path to the WireGuard private key file; defaults to sops-nix secret vpn/wg_private_key.";
+          };
+
+          presharedKeyFile = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "Optional path to a WireGuard preshared key file.";
+          };
+
+          forwardedPort = lib.mkOption {
+            type = lib.types.nullOr lib.types.port;
+            default = null;
+            description = "Optional VPN-forwarded TCP/UDP BitTorrent port allowed inbound on wg0 inside the netns.";
+          };
+
+          peer = {
+            publicKey = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "WireGuard VPN server peer public key.";
+            };
+
+            endpoint = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "198.51.100.10:51820";
+              description = "WireGuard VPN server host:port endpoint.";
+            };
+
+            allowedIPs = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ "0.0.0.0/0" ];
+              description = "WireGuard AllowedIPs routed through the VPN peer.";
+            };
+
+            persistentKeepalive = lib.mkOption {
+              type = lib.types.ints.unsigned;
+              default = 25;
+              description = "WireGuard PersistentKeepalive interval in seconds.";
+            };
+          };
         };
       };
     };
@@ -616,11 +714,46 @@ in
       };
     };
 
+    sops = lib.mkIf qbitVpnUseSops {
+      defaultSopsFile = lib.mkDefault qbitVpn.sopsFile;
+      age.sshKeyPaths = lib.mkDefault [ "/etc/ssh/ssh_host_ed25519_key" ];
+
+      secrets."vpn/wg_private_key".mode = "0400";
+    };
+
+    services.vpnNetns.${qbitVpn.netnsName} = lib.mkIf qbitVpnEnabled {
+      enable = true;
+      inherit (qbitVpn)
+        addresses
+        dns
+        disableIPv6
+        presharedKeyFile
+        peer
+        ;
+      privateKeyFile = effectiveQbitPrivateKeyFile;
+      inboundPorts = lib.optionalAttrs (qbitVpn.forwardedPort != null) {
+        tcp = [ qbitVpn.forwardedPort ];
+        udp = [ qbitVpn.forwardedPort ];
+      };
+      portForwards = [
+        {
+          hostAddress = "127.0.0.1";
+          hostPort = cfg.arr.qbittorrent.webuiPort;
+          targetPort = cfg.arr.qbittorrent.webuiPort;
+        }
+      ];
+    };
+
     services.qbittorrent = lib.mkIf qbitEnabled {
       enable = true;
       group = "media";
       openFirewall = false;
-      inherit (cfg.arr.qbittorrent) webuiPort torrentingPort;
+      inherit (cfg.arr.qbittorrent) webuiPort;
+      torrentingPort =
+        if qbitVpnEnabled && qbitVpn.forwardedPort != null then
+          qbitVpn.forwardedPort
+        else
+          cfg.arr.qbittorrent.torrentingPort;
       serverConfig = {
         LegalNotice.Accepted = true;
         BitTorrent.Session = {
@@ -629,6 +762,10 @@ in
           TempPathEnabled = true;
           MaxActiveDownloads = 3;
           MaxActiveTorrents = 6;
+        }
+        // lib.optionalAttrs qbitVpnEnabled {
+          Interface = "wg0";
+          InterfaceName = "wg0";
         };
         Preferences.WebUI = {
           Address = "127.0.0.1";
@@ -638,9 +775,20 @@ in
       };
     };
 
-    systemd.services.qbittorrent = lib.mkIf qbitEnabled {
-      serviceConfig.UMask = lib.mkForce "0002";
-    };
+    systemd.services.qbittorrent = lib.mkIf qbitEnabled (
+      {
+        serviceConfig.UMask = lib.mkForce "0002";
+      }
+      // lib.optionalAttrs qbitVpnEnabled {
+        bindsTo = [ "vpn-netns-${qbitVpn.netnsName}.service" ];
+        after = [ "vpn-netns-${qbitVpn.netnsName}.service" ];
+        serviceConfig = {
+          UMask = lib.mkForce "0002";
+          NetworkNamespacePath = "/var/run/netns/${qbitVpn.netnsName}";
+          BindReadOnlyPaths = [ "/etc/netns/${qbitVpn.netnsName}/resolv.conf:/etc/resolv.conf" ];
+        };
+      }
+    );
 
     environment.etc."vault-yt-sync/declarative.json" = lib.mkIf ytSyncEnabled {
       source = declarativePlaylistsFile;
