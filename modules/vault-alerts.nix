@@ -249,6 +249,7 @@ in
         ++ lib.optional config.services.beszel.hub.enable "beszel-hub"
         ++ lib.optional config.services.beszel.agent.enable "beszel-agent"
         ++ lib.optional ytSyncEnabled "vault-yt-sync"
+        ++ lib.optional (config.services.projectorGameTrigger.enable or false) "projector-game-trigger"
         ++ lib.optional config.services.syncthing.enable "syncthing"
         ++ lib.optional (choreEnabled && choreDaily != null) "chore-reminders-daily"
         ++ lib.optional (choreEnabled && choreWeekly != null) "chore-reminders-weekly"

@@ -43,7 +43,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - Declarative `vlc` on `hsiq` (`home-manager/iptv.nix`, preserving `mpv` for local video MIME defaults) and `org.videolan.VLC` Flatpak on Steam Deck, paired with the `iptv` CLI (`list`, `play`, `channel` fuzzy picker, `fetch`, `refresh`, `sync-pair`, `sync-status`) syncing `.m3u`/`.m3u8` playlists in `~/Sync/iptv` across `hsiq`, `vault`, Galaxy Tab S7+, Pixel 9 Pro XL, and Steam Deck (and exposed directly to Jellyfin at `/srv/media/iptv`).
 - **Home Cinema, Media Ingestion & Android TV Projector (`hsiq` & `vault`)**:
   - Native `jellyfin-desktop` (`jf` alias) + `yt-dlp` and the Zsh-completed `media` CLI (`home-manager/media.nix`: `status`, `push`, `yt`, `playlist add|list|remove|sync|stop`, `iptv`, `open`, `scan`) for uploading local files, tracking auto-synced YouTube audio/video playlists (`vault-yt-sync.timer` every 2h into `/srv/media/library/{music,clips}` with `--max` sliding window and automatic Jellyfin watched-file pruning), and triggering Jellyfin library refreshes.
-  - Android TV / Google TV wireless ADB `projector` CLI (`home-manager/projector.nix`: `setup`, `pair`, `connect`/`disconnect`, `on`/`off`/`power`, `movie` one-command Movie Night scene + Vicinae `Projector Movie Night` launcher, `launch`, `input`, `key`, `vol`, `text`, `install`, `status`; aliases `proj`, `movie-night`).
+  - Android TV / Google TV wireless ADB `projector` CLI (`home-manager/projector.nix`: `setup`, `pair`, `connect`/`disconnect`, `on`/`off`/`power`, `movie` one-command Movie Night scene + Vicinae `Projector Movie Night` launcher, `game` Game Night scene waking docked Steam Deck via WoL + launching Moonlight, `launch`, `input`, `key`, `vol`, `text`, `install`, `status`; aliases `proj`, `movie-night`, `game-night`), paired with `vault`'s always-on `projector-game-trigger` daemon (`modules/projector-game-trigger.nix`) that automatically wakes the docked Steam Deck and launches Moonlight on the projector when the Nintendo Switch Pro Controller connects over Bluetooth.
 - **Knowledge Base & Obsidian Vault (`hsiq` & `vault`)**:
   - Declarative Obsidian (`programs.obsidian` + CLI) managing a **Hybrid PARA + Learnings** vault at `~/Sync/notes` (`00-Inbox`, `10-Projects`, `20-Learnings`, `30-Areas` including `House.md`, `40-Archive`, `Daily`, `Weekly`, `Templates`) with Catppuccin Mocha styling, Vim mode, native Obsidian Bases dashboards (`Home.md` + `Dashboards.base`), non-destructive template seeding, `.stignore` isolating Nix-managed `.obsidian/` symlinks for clean Syncthing sync to `vault`, Pixel & Galaxy Tab S7+ (and isolated from Steam Deck via `note sync-unpair`), daily Restic backups, Plasma workspace 4 placement, and always-on `ntfy.sh` daily/weekly house chore reminders on `vault` (`modules/chore-reminders.nix`).
   - Quick-capture `note` CLI (`home-manager/obsidian.nix`, Zsh tab-completed, aliases `ni`/`np`/`nl`/`nd`/`nw`/`nc`/`ns`/`notes`) for capturing ideas, projects, learnings, daily bullets, weekly schedules/chores, listing inbox items, `rg`+`fzf`+`bat` vault search, and Tailscale-only Syncthing pairing/unpairing/status (`note sync-pair vault|pixel|tablet`, `note sync-unpair <peer>`, `note sync-status`), paired with NixVim `obsidian.nvim` (`<leader>o*` keymaps, Telescope search, and built-in `obsidian-ls` wikilink completion).
@@ -89,6 +89,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── miniflux.nix                # Opt-in Tailscale-only Miniflux RSS reader behind Caddy (`:8445`, PostgreSQL)
 │   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy alert module (`vault`, `hsiq`)
 │   ├── ntfy-server.nix             # Opt-in Tailscale-only self-hosted ntfy push notification server behind Caddy (`:8443`)
+│   ├── projector-game-trigger.nix  # Opt-in `vault` daemon: watches projector ADB for Switch Pro Controller connect -> WoL docked Steam Deck + launch Moonlight
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
 │   ├── syncthing-vault.nix         # Always-on Tailscale-only Syncthing peer for `vault` (localhost GUI, systemd-hardened)
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy + sops-nix
@@ -565,6 +566,7 @@ jf                             # launch native jellyfin-desktop
 # Android TV / Google TV projector wireless ADB control:
 projector setup                # first-time wireless ADB pairing
 movie-night                    # or `projector movie` / Vicinae "Projector Movie Night"
+game-night                     # or `projector game` (WoL docked Steam Deck + launch Moonlight; also auto-triggered by Switch Pro Controller via vault)
 ```
 
 ### Android Fleet Integration (`Pixel 9 Pro XL` & `Galaxy Tab S7+`)

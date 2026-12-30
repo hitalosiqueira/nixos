@@ -23,6 +23,7 @@ in
     ../../modules/vault-portal.nix
     ../../modules/vault-metrics.nix
     ../../modules/retro-nas.nix
+    ../../modules/projector-game-trigger.nix
   ];
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
@@ -121,6 +122,10 @@ in
     openLanAccess = true;
     romm.useSopsEnv = true;
   };
+
+  # Auto-wake docked Steam Deck via WoL and launch Moonlight on the Android TV projector
+  # whenever the Nintendo Switch Pro Controller connects to the projector over Bluetooth.
+  services.projectorGameTrigger.enable = true;
 
   system.stateVersion = "26.05";
 }

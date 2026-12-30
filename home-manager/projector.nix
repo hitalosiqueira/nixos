@@ -35,7 +35,8 @@ let
         off | sleep                 Put projector to sleep (ADB KEYCODE_SLEEP)
         power                       Toggle power (ADB KEYCODE_POWER)
         movie                       Movie Night scene: wake projector and launch Jellyfin Android TV
-        launch <app|package>        Launch Android TV app (jellyfin, vlc, youtube, smarttube, netflix, spotify, stremio, settings, home, or pkg)
+        game [deck-mac]             Game Night scene: wake docked Steam Deck (WoL) + projector and launch Moonlight
+        launch <app|package>        Launch Android TV app (jellyfin, moonlight, vlc, youtube, smarttube, netflix, spotify, stremio, settings, home, or pkg)
         input <source>              Switch input (hdmi1, hdmi2, hdmi3, hdmi4, tv, source)
         key <keyname>               Send remote key (up, down, left, right, ok, back, home, menu, play, pause, playpause, stop, next, prev, mute, volup, voldown)
         vol <up|down|mute|0-15>     Adjust Android TV media volume
@@ -237,6 +238,7 @@ let
       resolve_app_pkg() {
         case "$1" in
           jellyfin|jf) printf '%s\n' "$JELLYFIN_PKG" ;;
+          moonlight|ml) printf 'com.limelight\n' ;;
           vlc) printf 'org.videolan.vlc\n' ;;
           youtube|yt) printf 'com.google.android.youtube.tv\n' ;;
           smarttube|st) printf 'com.teamsmart.videomanager.tv\n' ;;
@@ -282,9 +284,25 @@ let
         launch_pkg "$target" jellyfin
       }
 
+      cmd_game() {
+        local deck_mac="''${1:-98:fc:84:e2:0e:69}"
+        echo "==> Sending Wake-on-LAN packet to Steam Deck ($deck_mac)..."
+        wakeonlan -i 192.168.1.255 "$deck_mac" >/dev/null || true
+        local mac
+        mac="$(saved_mac)"
+        if [[ -n "$mac" ]]; then
+          wakeonlan "$mac" >/dev/null || true
+        fi
+        local target
+        target="$(ensure_connected)"
+        send_keyevent "$target" KEYCODE_WAKEUP
+        sleep 1
+        launch_pkg "$target" moonlight
+      }
+
       cmd_launch() {
         if [[ $# -lt 1 ]]; then
-          echo "Usage: projector launch <jellyfin|vlc|youtube|smarttube|netflix|spotify|stremio|settings|home|package>" >&2
+          echo "Usage: projector launch <jellyfin|moonlight|vlc|youtube|smarttube|netflix|spotify|stremio|settings|home|package>" >&2
           exit 1
         fi
         local target
@@ -434,6 +452,7 @@ let
         off|sleep) cmd_sleep "$@" ;;
         power) cmd_power "$@" ;;
         movie) cmd_movie "$@" ;;
+        game) cmd_game "$@" ;;
         launch) cmd_launch "$@" ;;
         input) cmd_input "$@" ;;
         key) cmd_key "$@" ;;
@@ -478,7 +497,8 @@ in
       'off:Put projector to sleep (KEYCODE_SLEEP)'
       'power:Toggle projector power'
       'movie:Movie Night scene (wake projector + launch Jellyfin)'
-      'launch:Launch Android TV app (jellyfin, vlc, youtube, smarttube, netflix, spotify, stremio, settings, home)'
+      'game:Game Night scene (wake Steam Deck WoL + projector + launch Moonlight)'
+      'launch:Launch Android TV app (jellyfin, moonlight, vlc, youtube, smarttube, netflix, spotify, stremio, settings, home)'
       'input:Switch projector input (hdmi1..hdmi4, tv, source)'
       'key:Send remote control keyevent (up/down/left/right/ok/back/home/play/pause/mute/volup/voldown)'
       'vol:Adjust media volume (up, down, mute, or 0-15)'
@@ -494,7 +514,7 @@ in
 
     case "$words[2]" in
       launch)
-        _values 'app' jellyfin vlc youtube smarttube netflix spotify stremio settings home
+        _values 'app' jellyfin moonlight vlc youtube smarttube netflix spotify stremio settings home
         ;;
       input)
         _values 'input' hdmi1 hdmi2 hdmi3 hdmi4 tv source

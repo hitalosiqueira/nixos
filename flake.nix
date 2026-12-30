@@ -149,6 +149,7 @@
               runtimeInputs = with pkgs; [
                 openssh
                 coreutils
+                patchelf
               ];
               text = ''
                 export AUTHORIZED_KEYS_FILE="${

@@ -159,7 +159,7 @@ let
         if [[ "$mode" == "video" ]]; then
           yt-dlp \
             "''${yt_args[@]}" \
-            --format "bv*+ba/b" \
+            --format "bv*[vcodec^=avc1]+ba/bv*[vcodec^=vp9]+ba/bv*+ba/b" \
             --merge-output-format mkv \
             --embed-subs \
             --sub-langs "en.*,pt.*" \

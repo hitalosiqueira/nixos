@@ -199,6 +199,7 @@ in
           jf = "jellyfin-desktop";
           proj = "projector";
           movie-night = "projector movie";
+          game-night = "projector game";
           ngo = "nix develop ~/nixos#go";
           npy = "nix develop ~/nixos#python";
           nnode = "nix develop ~/nixos#node";

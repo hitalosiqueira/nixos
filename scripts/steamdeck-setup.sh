@@ -384,8 +384,24 @@ if [[ -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/deck-second-screen.active" ]]; 
   exit 0
 fi
 
-# Only adjust resolution in KDE Desktop Mode; leave Game Mode (Gamescope) untouched.
-if ! command -v kscreen-doctor >/dev/null 2>&1 || ! pgrep -x plasmashell >/dev/null 2>&1; then
+# In Gaming Mode (Gamescope, no plasmashell), toggle GAMESCOPE_COMPOSITE_FORCE so
+# Gamescope always composites onto DRM plane 0 while streaming (prevents KMS
+# "Couldn't get drm fb for plane [0]: Invalid argument" grey screens & frame drops).
+if ! pgrep -x plasmashell >/dev/null 2>&1; then
+  if command -v xprop >/dev/null 2>&1 && [[ -S /tmp/.X11-unix/X0 ]]; then
+    case "${1:-}" in
+      do)
+        DISPLAY=:0 xprop -root -f GAMESCOPE_COMPOSITE_FORCE 32c -set GAMESCOPE_COMPOSITE_FORCE 1 >/dev/null 2>&1 || true
+        ;;
+      undo)
+        DISPLAY=:0 xprop -root -f GAMESCOPE_COMPOSITE_FORCE 32c -set GAMESCOPE_COMPOSITE_FORCE 0 >/dev/null 2>&1 || true
+        ;;
+    esac
+  fi
+  exit 0
+fi
+
+if ! command -v kscreen-doctor >/dev/null 2>&1; then
   exit 0
 fi
 
@@ -469,7 +485,7 @@ set -euo pipefail
 STATE_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 STATE_FILE="${STATE_DIR}/deck-second-screen.active"
 VMON_PID_FILE="${STATE_DIR}/deck-second-screen-vmon.pid"
-SUNSHINE_CONF="$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf"
+SUNSHINE_CONF="$HOME/.config/sunshine/sunshine.conf"
 SUNSHINE_BAK="${STATE_DIR}/sunshine.conf.pre-second-screen"
 
 RES="${SUNSHINE_CLIENT_WIDTH:+${SUNSHINE_CLIENT_WIDTH}x${SUNSHINE_CLIENT_HEIGHT:-1200}}"
@@ -683,35 +699,125 @@ Terminal=false
 Categories=Game;Utility;
 DESKTOP_EOF
 
-cat > "$HOME/.config/systemd/user/sunshine.service" <<'SUNSHINE_UNIT_EOF'
+SUNSHINE_OPT="$HOME/.local/opt/sunshine"
+# Clean up any legacy global ld.so.conf.d entry (never shadow SteamOS system libs).
+if [[ -f /etc/ld.so.conf.d/sunshine.conf ]]; then
+  sudo rm -f /etc/ld.so.conf.d/sunshine.conf
+  sudo ldconfig
+fi
+if [[ -d "${SUNSHINE_OPT}.tmp" && ! -d "${SUNSHINE_OPT}" ]]; then
+  mv "${SUNSHINE_OPT}.tmp" "${SUNSHINE_OPT}"
+fi
+
+# Install extracted official Sunshine AppImage in ~/.local/opt/sunshine (on /home, not the tiny /var partition).
+# The binary's DT_RPATH is patched with patchelf (from hsiq) to an absolute path so ld.so still finds bundled
+# libs under AT_SECURE=1 when file Permitted capabilities (cap_sys_admin,cap_sys_nice+p) are applied for KMS
+# capture in Gaming Mode (Gamescope). Do NOT use AmbientCapabilities= (Sunshine drops CapPrm when it sees
+# Effective CAP_SYS_ADMIN at startup).
+sudo rm -rf /var/opt/sunshine 2>/dev/null || true
+if [[ "$UPGRADE" -eq 1 || ! -x "${SUNSHINE_OPT}/usr/bin/sunshine" ]]; then
+  echo "Installing official Sunshine AppImage into ${SUNSHINE_OPT} (for Gaming Mode KMS capture)..."
+  SUNSHINE_URL="$(curl -fsSL "https://api.github.com/repos/LizardByte/Sunshine/releases/latest" \
+    | grep -oE 'https://[^"]+Sunshine_[^"]+_x86_64\.AppImage' | head -n 1 || true)"
+  if [[ -z "$SUNSHINE_URL" ]]; then
+    echo "Error: failed to resolve latest Sunshine x86_64 AppImage URL" >&2
+    exit 1
+  fi
+  curl -fsSL -o "${REMOTE_TMP}/sunshine.AppImage" "$SUNSHINE_URL"
+  chmod +x "${REMOTE_TMP}/sunshine.AppImage"
+  (cd "${REMOTE_TMP}" && ./sunshine.AppImage --appimage-extract >/dev/null)
+  sudo systemctl stop sunshine-deck.service 2>/dev/null || true
+  systemctl --user disable --now sunshine.service 2>/dev/null || true
+  flatpak kill dev.lizardbyte.app.Sunshine 2>/dev/null || true
+  mkdir -p "$(dirname "${SUNSHINE_OPT}")"
+  rm -rf "${SUNSHINE_OPT}"
+  mv "${REMOTE_TMP}/squashfs-root" "${SUNSHINE_OPT}"
+else
+  echo "Sunshine already installed at ${SUNSHINE_OPT} (pass --upgrade to update)."
+fi
+
+# Remove bundled Ubuntu libva libs (hardcoded /usr/lib/x86_64-linux-gnu/dri) so Sunshine loads SteamOS's
+# native /usr/lib/libva*.so.2, which searches /usr/lib/dri even under AT_SECURE=1 (setcap).
+rm -f "${SUNSHINE_OPT}/usr/lib/libva.so.2" "${SUNSHINE_OPT}/usr/lib/libva-drm.so.2"
+
+# Install Sunshine's uinput/uhid udev rules for virtual gamepad input.
+# Apply file Permitted capabilities (+p only, NOT +ep / AmbientCapabilities) once DT_RPATH is patched.
+if [[ -f "${SUNSHINE_OPT}/usr/bin/.rpath-patched" && -x "${SUNSHINE_OPT}/usr/bin/sunshine" ]]; then
+  sudo setcap cap_sys_admin,cap_sys_nice+p "${SUNSHINE_OPT}/usr/bin/sunshine"
+fi
+if [[ -f "${SUNSHINE_OPT}/usr/share/sunshine/udev/rules.d/60-sunshine.rules" ]]; then
+  sudo mkdir -p /etc/udev/rules.d
+  sudo cp "${SUNSHINE_OPT}/usr/share/sunshine/udev/rules.d/60-sunshine.rules" /etc/udev/rules.d/60-sunshine.rules
+  sudo modprobe uhid || true
+  sudo udevadm control --reload-rules
+  sudo udevadm trigger --property-match=DEVNAME=/dev/uinput || true
+  sudo udevadm trigger --property-match=DEVNAME=/dev/uhid || true
+fi
+
+# Migrate existing Flatpak Sunshine config (Moonlight pairings, credentials, apps.json) into ~/.config/sunshine.
+SUNSHINE_CONF="$HOME/.config/sunshine/sunshine.conf"
+FLATPAK_SUNSHINE_DIR="$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine"
+mkdir -p "$(dirname "$SUNSHINE_CONF")"
+if [[ -d "$FLATPAK_SUNSHINE_DIR" ]]; then
+  cp -rn "${FLATPAK_SUNSHINE_DIR}/." "$(dirname "$SUNSHINE_CONF")/" 2>/dev/null || true
+fi
+
+systemctl --user disable --now sunshine.service 2>/dev/null || true
+sudo tee /etc/systemd/system/sunshine-deck.service >/dev/null <<SUNSHINE_UNIT_EOF
 [Unit]
-Description=Sunshine self-hosted game stream host (on-demand)
+Description=Sunshine self-hosted game stream host (KMS Gaming Mode + Desktop Mode)
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/flatpak run dev.lizardbyte.app.Sunshine
-ExecStop=-/usr/bin/flatpak kill dev.lizardbyte.app.Sunshine
+User=${USER}
+Group=${USER}
+Environment=HOME=${HOME}
+Environment=XDG_RUNTIME_DIR=/run/user/$(id -u)
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+Environment=LIBVA_DRIVERS_PATH=/usr/lib/dri
+Environment=LIBVA_DRIVER_NAME=radeonsi
+WorkingDirectory=${SUNSHINE_OPT}
+ExecStart=${SUNSHINE_OPT}/usr/bin/sunshine
 Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 SUNSHINE_UNIT_EOF
+sudo systemctl daemon-reload
+sudo systemctl enable sunshine-deck.service
+if [[ -f "${SUNSHINE_OPT}/usr/bin/.rpath-patched" ]]; then
+  sudo systemctl restart sunshine-deck.service
+fi
 
 # Default Sunshine to AMD VA-API on Steam Deck (avoids buggy RADV Vulkan Video HEVC on Van Gogh)
-# and wire the Desktop Mode display prep hook.
-SUNSHINE_CONF="$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf"
-mkdir -p "$(dirname "$SUNSHINE_CONF")"
+# and wire the Desktop Mode display prep hook (native host paths, no flatpak-spawn).
 touch "$SUNSHINE_CONF"
+sed -i 's|flatpak-spawn --host ||g' "$SUNSHINE_CONF"
 if ! grep -Eq '^[[:space:]]*encoder[[:space:]]*=' "$SUNSHINE_CONF"; then
   printf 'encoder = vaapi\n' >> "$SUNSHINE_CONF"
 fi
+if ! grep -Eq '^[[:space:]]*hevc_mode[[:space:]]*=' "$SUNSHINE_CONF"; then
+  printf 'hevc_mode = 1\n' >> "$SUNSHINE_CONF"
+fi
+if ! grep -Eq '^[[:space:]]*vaapi_strict_rc_buffer[[:space:]]*=' "$SUNSHINE_CONF"; then
+  printf 'vaapi_strict_rc_buffer = enabled\n' >> "$SUNSHINE_CONF"
+fi
+if ! grep -Eq '^[[:space:]]*vaapi_quality[[:space:]]*=' "$SUNSHINE_CONF"; then
+  printf 'vaapi_quality = balanced\n' >> "$SUNSHINE_CONF"
+fi
+if ! grep -Eq '^[[:space:]]*system_tray[[:space:]]*=' "$SUNSHINE_CONF"; then
+  printf 'system_tray = disabled\n' >> "$SUNSHINE_CONF"
+fi
 if ! grep -Eq '^[[:space:]]*global_prep_cmd[[:space:]]*=' "$SUNSHINE_CONF"; then
-  printf 'global_prep_cmd = [{"do":"flatpak-spawn --host %s/.local/bin/sunshine-display-prep do","undo":"flatpak-spawn --host %s/.local/bin/sunshine-display-prep undo"}]\n' "$HOME" "$HOME" >> "$SUNSHINE_CONF"
+  printf 'global_prep_cmd = [{"do":"%s/.local/bin/sunshine-display-prep do","undo":"%s/.local/bin/sunshine-display-prep undo"}]\n' "$HOME" "$HOME" >> "$SUNSHINE_CONF"
 fi
 
 # Idempotently merge Tablet Extended Monitor & Cemu Dual Screen entries into Sunshine apps.json.
 SUNSHINE_APPS="$(dirname "$SUNSHINE_CONF")/apps.json"
+if [[ -f "$SUNSHINE_APPS" ]]; then
+  sed -i 's|flatpak-spawn --host ||g' "$SUNSHINE_APPS"
+fi
 python3 - "$SUNSHINE_APPS" "$HOME" <<'PY_APPS_EOF'
 import json, pathlib, sys
 
@@ -735,20 +841,20 @@ managed = [
         "image-path": "desktop.png",
         "prep-cmd": [
             {
-                "do": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen start",
-                "undo": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen stop",
+                "do": f"{home}/.local/bin/deck-second-screen start",
+                "undo": f"{home}/.local/bin/deck-second-screen stop",
             }
         ],
     },
     {
         "name": "Cemu Dual Screen (Wii U)",
         "detached": [
-            "flatpak-spawn --host bash -c 'if flatpak info info.cemu.Cemu >/dev/null 2>&1; then exec flatpak run info.cemu.Cemu; elif [[ -x \"$HOME/Applications/Cemu.AppImage\" ]]; then exec \"$HOME/Applications/Cemu.AppImage\"; fi'"
+            "bash -c 'if flatpak info info.cemu.Cemu >/dev/null 2>&1; then exec flatpak run info.cemu.Cemu; elif [[ -x \"$HOME/Applications/Cemu.AppImage\" ]]; then exec \"$HOME/Applications/Cemu.AppImage\"; fi'"
         ],
         "prep-cmd": [
             {
-                "do": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen start",
-                "undo": f"flatpak-spawn --host {home}/.local/bin/deck-second-screen stop",
+                "do": f"{home}/.local/bin/deck-second-screen start",
+                "undo": f"{home}/.local/bin/deck-second-screen stop",
             }
         ],
     },
@@ -765,6 +871,9 @@ if changed:
 PY_APPS_EOF
 
 systemctl --user daemon-reload
+if systemctl --user is-enabled --quiet sunshine.service 2>/dev/null; then
+  systemctl --user restart sunshine.service
+fi
 
 cat > "$HOME/.local/bin/deck-emu-check" <<'EMU_EOF'
 #!/usr/bin/env bash
@@ -1021,6 +1130,24 @@ if [[ -f "$RA_CFG" ]]; then
   sed -i -E "s|^cache_directory = \".*\"|cache_directory = \"$HOME/.var/app/org.libretro.RetroArch/cache\"|" "$RA_CFG"
 fi
 
+if command -v nmcli >/dev/null 2>&1; then
+  while IFS=: read -r conn_name conn_type; do
+    if [[ "$conn_type" == "802-3-ethernet" ]]; then
+      sudo nmcli connection modify "$conn_name" 802-3-ethernet.wake-on-lan magic || true
+    fi
+  done < <(nmcli -t -f NAME,TYPE connection show 2>/dev/null || true)
+fi
+
+sudo mkdir -p /etc/udev/rules.d
+sudo tee /etc/udev/rules.d/99-usb-wol.rules >/dev/null <<'USB_WOL_EOF'
+# Enable USB wakeup for docked Realtek RTL8153 Ethernet WoL chain
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="8153", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="2109", ATTR{idProduct}=="0822", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="1d6b", ATTR{idProduct}=="0003", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+USB_WOL_EOF
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=usb || true
+
 echo ""
 echo "=== Setup Complete ==="
 "${TS_BIN_DIR}/tailscale" status || true
@@ -1038,3 +1165,18 @@ REMOTE_EOF
 echo "==> Running provisioning on ${TARGET} (sudo password may be requested)..."
 # shellcheck disable=SC2029
 ssh -t "${SSH_OPTS[@]}" "$TARGET" "bash '${REMOTE_TMP}/provision.sh' '${REMOTE_TMP}' '${TS_HOSTNAME}' '${HARDEN_SSH}' '${UPGRADE}' '${SKIP_FLATPAKS}' '${SKIP_HARVEST}' '${SKIP_CLI}'; rc=\$?; rm -rf '${REMOTE_TMP}'; exit \$rc"
+
+# Patch Sunshine's ELF DT_RPATH to an absolute path from hsiq so ld.so resolves bundled libs under AT_SECURE=1
+# when file Permitted capabilities (cap_sys_admin,cap_sys_nice+p) are set for Gaming Mode KMS capture.
+REMOTE_HOME="$(ssh "${SSH_OPTS[@]}" "$TARGET" 'printf %s "$HOME"')"
+# shellcheck disable=SC2029
+if ! ssh "${SSH_OPTS[@]}" "$TARGET" "test -f '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/.rpath-patched'"; then
+  echo "==> Patching Sunshine DT_RPATH with patchelf for AT_SECURE setcap..."
+  # shellcheck disable=SC2029
+  ssh "${SSH_OPTS[@]}" "$TARGET" "cat '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/sunshine'" > "${TMPDIR_LOCAL}/sunshine"
+  patchelf --force-rpath --set-rpath "${REMOTE_HOME}/.local/opt/sunshine/usr/lib" "${TMPDIR_LOCAL}/sunshine"
+  # shellcheck disable=SC2029
+  ssh "${SSH_OPTS[@]}" "$TARGET" "cat > '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/sunshine.patched'" < "${TMPDIR_LOCAL}/sunshine"
+  # shellcheck disable=SC2029
+  ssh -t "${SSH_OPTS[@]}" "$TARGET" "chmod 755 '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/sunshine.patched' && mv '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/sunshine.patched' '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/sunshine' && touch '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/.rpath-patched' && sudo setcap cap_sys_admin,cap_sys_nice+p '${REMOTE_HOME}/.local/opt/sunshine/usr/bin/sunshine' && sudo systemctl restart sunshine-deck.service"
+fi
