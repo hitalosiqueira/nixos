@@ -1012,6 +1012,15 @@ RETRO_AUTOMOUNT_EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now home-deck-Mounts-retro.automount
 
+if command -v flatpak >/dev/null 2>&1; then
+  flatpak override --user --filesystem=/home/deck/Mounts/retro:ro
+fi
+RA_CFG="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"
+if [[ -f "$RA_CFG" ]]; then
+  mkdir -p "$HOME/.var/app/org.libretro.RetroArch/cache"
+  sed -i -E "s|^cache_directory = \".*\"|cache_directory = \"$HOME/.var/app/org.libretro.RetroArch/cache\"|" "$RA_CFG"
+fi
+
 echo ""
 echo "=== Setup Complete ==="
 "${TS_BIN_DIR}/tailscale" status || true

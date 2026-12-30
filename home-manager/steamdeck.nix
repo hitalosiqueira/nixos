@@ -5,6 +5,8 @@ let
     runtimeInputs = with pkgs; [
       avahi
       coreutils
+      findutils
+      fzf
       gawk
       gnugrep
       jq
@@ -39,8 +41,8 @@ let
                             Control Sunshine on Deck (enable for standalone Galaxy Tab S7+ streaming)
         second-screen <start|stop|toggle|status> [--res WxH] [--fps N] [--pos right|left|above|below]
                             Manage extended 2nd monitor on Deck Desktop Mode for Galaxy Tab S7+
-        emu <status|push <sys> <files...>|push-bios <files...>|dualscreen>
-                            Inspect EmuDeck library, push owned dumps/BIOS, or check dual-screen setup
+        emu <status|mode <nas|travel>|pack [sys]|unpack [sys]|port <list|install|remove>|push|dualscreen>
+                            Manage EmuDeck library: NAS vs travel mode, cherry-pick ROMs, or manage native ports
         status              Show Steam Deck health (OS, battery, storage, services, DNS, Flatpaks)
         sync-pair           Auto-pair Syncthing between hsiq and Steam Deck (Tailscale-only)
         harvest             Trigger immediate Ludusavi save + screenshot harvest on Deck
@@ -447,6 +449,12 @@ let
 
       Commands:
         status                      Show EmuDeck ROM counts, BIOS count, free space, and emulators
+        mode [nas|travel|status]    Switch ES-DE between vault NAS (default, ~/Mounts/retro/roms)
+                                    and local Deck storage (travel/offline mode)
+        pack [system]               Fuzzy-pick games from vault (/mnt/retro/roms) to copy to Deck for travel
+                                    (Tab to multi-select; auto-includes multi-disc .m3u targets)
+        unpack [system]             Fuzzy-pick local Deck ROMs to delete & free SD space (originals stay on vault)
+        port <list|install|remove>  List, install (from vault SMB3), or remove native ports on Deck NVMe
         push <system> <files...>    Transfer owned ROM/disc dumps into EmuDeck roms/<system>/
                                     (systems: wii, wiiu, switch, nds, n3ds, gc, gba, gb, gbc,
                                      snes, nes, n64, psx, ps2, psp, dreamcast, megadrive, saturn, arcade)
@@ -473,6 +481,285 @@ let
         case "$sub" in
           status)
             ssh "$DECK_SSH_HOST" 'if [[ -x "$HOME/.local/bin/deck-emu-check" ]]; then "$HOME/.local/bin/deck-emu-check"; else echo "deck-emu-check not found; run: nix run ~/nixos#steamdeck-setup -- steamdeck" >&2; exit 1; fi'
+            ;;
+          mode)
+            local target="''${1:-status}"
+            case "$target" in
+              nas|travel|local|status) ;;
+              *)
+                echo "Usage: deck emu mode [nas|travel|status]" >&2
+                return 1
+                ;;
+            esac
+            local root
+            root="$(detect_remote_emu_root)" || {
+              echo "Error: no Emulation/ folder found on $DECK_SSH_HOST." >&2
+              return 1
+            }
+            # shellcheck disable=SC2029
+            ssh "$DECK_SSH_HOST" "MODE=$(printf '%q' "$target") LOCAL_ROMS=$(printf '%q' "''${root}/roms") bash -s" <<'EMU_MODE_EOF'
+      set -euo pipefail
+      NAS_ROMS="/home/deck/Mounts/retro/roms"
+      CFG=""
+      for candidate in "$HOME/ES-DE/settings/es_settings.xml" "$HOME/.config/ES-DE/settings/es_settings.xml"; do
+        if [[ -f "$candidate" ]]; then
+          CFG="$candidate"
+          break
+        fi
+      done
+      if [[ -z "$CFG" ]]; then
+        echo "Error: ES-DE es_settings.xml not found (launch ES-DE once first)." >&2
+        exit 1
+      fi
+      current="$(grep -oE '<string name="ROMDirectory" value="[^"]*"' "$CFG" | sed -E 's/.*value="([^"]*)".*/\1/' || true)"
+      if [[ "$MODE" == "status" ]]; then
+        if [[ "$current" == "$NAS_ROMS" ]]; then
+          echo "ES-DE Mode:   nas (vault SMB3 — all games over Wi-Fi)"
+        else
+          echo "ES-DE Mode:   travel (local Deck storage)"
+        fi
+        echo "ROMDirectory: ''${current:-<unset>}"
+        echo "Config file:  $CFG"
+        echo ""
+        df -h "$LOCAL_ROMS" | awk 'NR==1 || NR==2 {print "Local disk:   " $0}'
+        exit 0
+      fi
+      if [[ "$MODE" == "nas" ]]; then
+        NEW_DIR="$NAS_ROMS"
+        if command -v flatpak >/dev/null 2>&1; then
+          flatpak override --user --filesystem=/home/deck/Mounts/retro:ro
+        fi
+        RA_CFG="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"
+        if [[ -f "$RA_CFG" ]]; then
+          mkdir -p "$HOME/.var/app/org.libretro.RetroArch/cache"
+          sed -i -E "s|^cache_directory = \".*\"|cache_directory = \"$HOME/.var/app/org.libretro.RetroArch/cache\"|" "$RA_CFG"
+        fi
+      else
+        NEW_DIR="$LOCAL_ROMS"
+      fi
+      if grep -q 'name="ROMDirectory"' "$CFG"; then
+        sed -i -E "s|(<string name=\"ROMDirectory\" value=\")[^\"]*(\")|\1''${NEW_DIR}\2|" "$CFG"
+      else
+        sed -i -E "s|(</config>)|  <string name=\"ROMDirectory\" value=\"''${NEW_DIR}\" />\n\1|" "$CFG"
+      fi
+      echo "Updated ES-DE ROMDirectory -> $NEW_DIR ($MODE mode). Restart ES-DE if it is currently open."
+      EMU_MODE_EOF
+            ;;
+          pack)
+            local sys_filter="''${1:-}"
+            local retro_roms="/mnt/retro/roms"
+            if [[ ! -d "$retro_roms" ]]; then
+              echo "Error: $retro_roms is not accessible on $LOCAL_HOST (check vault SMB3 mount)." >&2
+              return 1
+            fi
+            local search_root="$retro_roms"
+            if [[ -n "$sys_filter" ]]; then
+              search_root="''${retro_roms}/''${sys_filter}"
+              if [[ ! -d "$search_root" ]]; then
+                echo "Error: system folder not found: $search_root" >&2
+                return 1
+              fi
+            fi
+            local root
+            root="$(detect_remote_emu_root)" || {
+              echo "Error: no Emulation/ folder found on $DECK_SSH_HOST." >&2
+              return 1
+            }
+            local picks
+            picks="$(
+              find "$search_root" -mindepth 1 -maxdepth 2 -type f \
+                ! -path "*/emulators/*" \
+                ! -name "systeminfo.txt" \
+                ! -name "metadata.txt" \
+                -printf '%P\n' \
+              | sort \
+              | fzf --multi --prompt="Pack for Deck travel (Tab=select, Enter=copy) > " || true
+            )"
+            if [[ -z "$picks" ]]; then
+              echo "No games selected."
+              return 0
+            fi
+            while IFS= read -r rel; do
+              [[ -z "$rel" ]] && continue
+              local full_rel="$rel"
+              if [[ -n "$sys_filter" ]]; then
+                full_rel="''${sys_filter}/''${rel}"
+              fi
+              local sys="''${full_rel%%/*}"
+              local src="''${retro_roms}/''${full_rel}"
+              local dst="''${root}/roms/''${sys}/"
+              local -a files_to_copy=("$src")
+              if [[ "$src" == *.m3u ]]; then
+                local src_dir
+                src_dir="$(dirname "$src")"
+                while IFS= read -r disc || [[ -n "$disc" ]]; do
+                  disc="''${disc%$'\r'}"
+                  [[ -z "$disc" || "$disc" == \#* ]] && continue
+                  if [[ -f "''${src_dir}/''${disc}" ]]; then
+                    files_to_copy+=("''${src_dir}/''${disc}")
+                  fi
+                done < "$src"
+              fi
+              echo "==> Packing ''${full_rel} (''${#files_to_copy[@]} file(s)) -> ''${DECK_SSH_HOST}:''${dst}"
+              # shellcheck disable=SC2029
+              ssh "$DECK_SSH_HOST" "mkdir -p $(printf '%q' "$dst")"
+              rsync -avh --progress --partial "''${files_to_copy[@]}" "''${DECK_SSH_HOST}:''${dst}"
+            done <<< "$picks"
+            echo ""
+            echo "Done! Switch ES-DE to your packed travel games before leaving with: deck emu mode travel"
+            ;;
+          unpack)
+            local sys_filter="''${1:-}"
+            local root
+            root="$(detect_remote_emu_root)" || {
+              echo "Error: no Emulation/ folder found on $DECK_SSH_HOST." >&2
+              return 1
+            }
+            local remote_search="''${root}/roms"
+            if [[ -n "$sys_filter" ]]; then
+              remote_search="''${root}/roms/''${sys_filter}"
+            fi
+            local picks
+            # shellcheck disable=SC2029
+            picks="$(
+              ssh "$DECK_SSH_HOST" "find $(printf '%q' "$remote_search") -mindepth 1 -maxdepth 2 -type f ! -name 'systeminfo.txt' ! -name 'metadata.txt' -printf '%P\n' 2>/dev/null | sort" \
+              | fzf --multi --prompt="Delete local Deck copy (originals stay on vault) > " || true
+            )"
+            if [[ -z "$picks" ]]; then
+              echo "No local games selected."
+              return 0
+            fi
+            echo "Selected local Deck files to delete (originals remain on vault):"
+            printf '  %s\n' "$picks"
+            local ans=""
+            read -r -p "Delete these local copies from Steam Deck? [y/N] " ans
+            if [[ "$ans" != "y" && "$ans" != "Y" ]]; then
+              echo "Cancelled."
+              return 0
+            fi
+            while IFS= read -r rel; do
+              [[ -z "$rel" ]] && continue
+              local target_file="''${remote_search}/''${rel}"
+              # shellcheck disable=SC2029
+              ssh "$DECK_SSH_HOST" "rm -f $(printf '%q' "$target_file")"
+              echo "Removed: $target_file"
+            done <<< "$picks"
+            ;;
+          port)
+            local port_sub="''${1:-list}"
+            case "$port_sub" in
+              list|install|remove) ;;
+              *)
+                echo "Usage: deck emu port <list|install|remove>" >&2
+                return 1
+                ;;
+            esac
+
+            local inventory
+            inventory="$(
+              ssh "$DECK_SSH_HOST" 'bash -s' <<'PORT_INV_EOF'
+      set -euo pipefail
+      PORT_DIR="/home/deck/Mounts/retro/roms/linux"
+      if [[ ! -d "$PORT_DIR" ]]; then
+        echo "Error: $PORT_DIR not accessible on Steam Deck (check vault SMB3 mount)." >&2
+        exit 1
+      fi
+      shopt -s nullglob
+      for f in "$PORT_DIR"/*.tar; do
+        name="$(basename "$f")"
+        size="$(du -h "$f" | awk '{print $1}')"
+        first="$(tar -tf "$f" 2>/dev/null | head -n 1 || true)"
+        top="''${first%/}"
+        [[ -z "$top" ]] && continue
+        if [[ "$top" == .var/* || "$top" == .local/* || "$top" == .config/* ]]; then
+          base="$HOME"
+        else
+          base="$HOME/Games"
+        fi
+        dest="''${base}/''${top}"
+        if [[ -d "$dest" ]]; then
+          state="installed"
+        else
+          state="vault"
+        fi
+        printf '%s\t%s\t%s\t%s\t%s\n' "$state" "$size" "$name" "$base" "$dest"
+      done
+      PORT_INV_EOF
+            )"
+
+            if [[ -z "$inventory" ]]; then
+              echo "No native port .tar archives found in /home/deck/Mounts/retro/roms/linux/."
+              return 0
+            fi
+
+            case "$port_sub" in
+              list)
+                printf '%-11s %-7s %-58s %s\n' "STATUS" "SIZE" "PORT ARCHIVE" "DECK PATH"
+                printf '%-11s %-7s %-58s %s\n' "------" "----" "------------" "---------"
+                while IFS=$'\t' read -r state size name _base dest; do
+                  local label="[vault]"
+                  [[ "$state" == "installed" ]] && label="[installed]"
+                  printf '%-11s %-7s %-58s %s\n' "$label" "$size" "$name" "$dest"
+                done <<< "$inventory"
+                echo ""
+                ssh "$DECK_SSH_HOST" 'df -h "$HOME" | awk "NR==1 || NR==2 {print \"Deck NVMe:  \" \$0}"'
+                ;;
+              install)
+                local picks
+                picks="$(
+                  while IFS=$'\t' read -r state size name base dest; do
+                    printf '[%-9s] %-6s  %s\t%s\t%s\t%s\n' "$state" "$size" "$name" "$name" "$base" "$dest"
+                  done <<< "$inventory" \
+                  | fzf --multi --with-nth=1 --delimiter=$'\t' --prompt="Install native port to Deck NVMe (Tab=select, Enter=extract) > " || true
+                )"
+                if [[ -z "$picks" ]]; then
+                  echo "No native ports selected."
+                  return 0
+                fi
+                while IFS=$'\t' read -r _display archive base dest; do
+                  [[ -z "$archive" ]] && continue
+                  echo "==> Installing $archive -> $dest (extracting directly from vault SMB3)..."
+                  # shellcheck disable=SC2029
+                  ssh "$DECK_SSH_HOST" "mkdir -p $(printf '%q' "$base") && tar -xf $(printf '%q' "/home/deck/Mounts/retro/roms/linux/''${archive}") -C $(printf '%q' "$base")"
+                  echo "    Installed: $dest"
+                done <<< "$picks"
+                ;;
+              remove)
+                local installed_only
+                installed_only="$(printf '%s\n' "$inventory" | awk -F'\t' '$1 == "installed"')"
+                if [[ -z "$installed_only" ]]; then
+                  echo "No native ports are currently installed locally on Steam Deck."
+                  return 0
+                fi
+                local picks
+                picks="$(
+                  while IFS=$'\t' read -r _state size name _base dest; do
+                    printf '%-6s  %s\t%s\n' "$size" "$name" "$dest"
+                  done <<< "$installed_only" \
+                  | fzf --multi --with-nth=1 --delimiter=$'\t' --prompt="Remove local native port (archive stays on vault) > " || true
+                )"
+                if [[ -z "$picks" ]]; then
+                  echo "No native ports selected."
+                  return 0
+                fi
+                echo "Selected local Deck directories to delete (archives remain on vault):"
+                while IFS=$'\t' read -r _display dest; do
+                  printf '  %s\n' "$dest"
+                done <<< "$picks"
+                local ans=""
+                read -r -p "Delete these local native port installs from Steam Deck? [y/N] " ans
+                if [[ "$ans" != "y" && "$ans" != "Y" ]]; then
+                  echo "Cancelled."
+                  return 0
+                fi
+                while IFS=$'\t' read -r _display dest; do
+                  [[ -z "$dest" || "$dest" == "/" || "$dest" == "/home/deck" || "$dest" == "/home/deck/Games" ]] && continue
+                  # shellcheck disable=SC2029
+                  ssh "$DECK_SSH_HOST" "rm -rf $(printf '%q' "$dest")"
+                  echo "Removed: $dest"
+                done <<< "$picks"
+                ;;
+            esac
             ;;
           push)
             if [[ $# -lt 2 ]]; then
@@ -682,13 +969,25 @@ in
         local -a actions
         actions=(
           'status:Show EmuDeck ROM counts, BIOS count, and installed emulators'
+          'mode:Switch ES-DE between vault NAS (nas) and local Deck travel storage (travel)'
+          'pack:Fuzzy-pick games from vault (/mnt/retro/roms) to copy to Deck for travel'
+          'unpack:Fuzzy-pick local Deck ROMs to delete and reclaim SD space'
+          'port:List, install (from vault SMB3), or remove native ports on Deck NVMe'
           'push:Transfer owned ROM/disc dumps into EmuDeck roms/<system>/'
           'push-bios:Transfer BIOS/firmware/key files into EmuDeck bios/'
           'dualscreen:Check dual-screen display & emulator readiness'
         )
         if (( CURRENT == 3 )); then
           _describe 'emu action' actions
-        elif [[ "$words[3]" == "push" && CURRENT == 4 ]]; then
+        elif [[ "$words[3]" == "mode" && CURRENT == 4 ]]; then
+          local -a modes
+          modes=('nas:Use vault SMB3 library (~/Mounts/retro/roms)' 'travel:Use local Deck Emulation/roms' 'status:Show current ES-DE ROM mode')
+          _describe 'emu mode' modes
+        elif [[ "$words[3]" == "port" && CURRENT == 4 ]]; then
+          local -a port_actions
+          port_actions=('list:List all 19 native ports with install status and sizes' 'install:Fuzzy-pick native ports to extract from vault onto Deck NVMe' 'remove:Fuzzy-pick installed native ports to remove from Deck NVMe')
+          _describe 'emu port action' port_actions
+        elif [[ ( "$words[3]" == "push" || "$words[3]" == "pack" || "$words[3]" == "unpack" ) && CURRENT == 4 ]]; then
           local -a systems
           systems=(wii wiiu switch nds n3ds gc gba gb gbc snes nes n64 psx ps2 psp dreamcast megadrive saturn arcade)
           _describe 'EmuDeck system' systems

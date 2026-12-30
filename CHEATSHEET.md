@@ -124,7 +124,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Provision or upgrade Steam Deck | `nix run ~/nixos#steamdeck-setup -- steamdeck` (`--harden-ssh`, `--upgrade`, `--skip-flatpaks`, `--skip-harvest`, `--skip-cli`) |
 | One-command game stream (auto LAN/Tailscale + GameMode + auto-stop) | `deck stream` (or Vicinae → `Stream Steam Deck`; flags: `--lan`, `--tailscale`, `--gui`, `--no-stop`, `--no-gamemode`) |
 | Standalone Sunshine & Tablet 2nd Monitor (`tab-s7-de-hitalo`) | `deck sunshine on\|off\|enable\|disable\|status`, `deck second-screen start\|stop\|toggle\|status [--res 1920x1200]`, or on-Deck launchers (`Toggle Sunshine Stream`, `Tablet Second Monitor`) + Moonlight apps (`Desktop`, `Tablet Extended Monitor`, `Cemu Dual Screen (Wii U)`) |
-| Retro / EmuDeck library & owned physical dumps | `deck emu status` / `deck emu push <wii\|wiiu\|switch\|nds\|n3ds\|...> <files>` / `deck emu push-bios <files>` / `deck emu dualscreen` |
+| Retro / EmuDeck library, travel & native ports | `deck emu status` / `deck emu mode <nas\|travel\|status>` / `deck emu pack [sys]` / `deck emu unpack [sys]` / `deck emu port <list\|install\|remove>` / `deck emu push <sys> <files>` / `deck emu dualscreen` |
 | Manual Sunshine control on Deck | `stream-on` / `stream-off` / `stream-status` |
 | Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`) |
 | Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair` |
