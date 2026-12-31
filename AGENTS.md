@@ -16,7 +16,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) flake managing workstatio
 | `lib/` | Shared `identity.nix` (`username`, `fullName`, `email`, `sshKeys`) and `systemd.nix` (`hardenedServiceConfig`) |
 | `modules/common.nix` | Cross-host Nix settings, GC, `zramSwap`, `nftables`, sysctl hardening, DoT, Avahi, Tailscale |
 | `modules/workstation.nix` + `modules/workstation/` | Reusable workstation subsystems (`anon-vm`, `desktop`, `devices`, `hardware`, `security`, `syshealth`) |
-| `modules/*.nix` | Server & backup modules (`adguardhome`, `atuin-server`, `bitron-gate`, `chore-reminders`, `linkding`, `media-server`, `miniflux`, `ntfy-alerts`, `ntfy-server`, `projector-game-trigger`, `remote-access`, `retro-nas`, `syncthing-vault`, `vault-alerts`, `vault-backup`, `vault-metrics`, `vault-portal`, `vaultwarden`, `vpn-netns`, `workstation-backup`) |
+| `modules/*.nix` | Server & backup modules (`adguardhome`, `atuin-server`, `bitron-gate`, `chore-reminders`, `linkding`, `media-server`, `miniflux`, `ntfy-alerts`, `ntfy-server`, `projector-game-trigger`, `remote-access`, `retro-nas`, `syncthing-vault`, `vault-alerts`, `vault-backup`, `vault-metrics`, `vault-moonlight`, `vault-portal`, `vaultwarden`, `vpn-netns`, `workstation-backup`) |
 | `home-manager/` | User modules (`antigravity`, `brave`, `dev-env/`, `electronics`, `git/`, `iptv`, `kdeconnect`, `kitty/`, `lib/`, `media`, `mpv`, `nixvim/`, `obsidian`, `phone`, `plasma`, `projector`, `shell/`, `skills/`, `ssh`, `steamdeck`, `tablet`, `tmux/`, `vicinae`) |
 | `secrets/` | SOPS-encrypted host secrets (`hsiq.yaml`, `vault.yaml`; recipients in `.sops.yaml`) |
 | `scripts/` | Bootstrap, Steam Deck provisioning, and local QEMU VM test harness (linted by `shellcheck`) |

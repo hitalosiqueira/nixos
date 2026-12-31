@@ -24,7 +24,12 @@ in
     ../../modules/vault-metrics.nix
     ../../modules/retro-nas.nix
     ../../modules/projector-game-trigger.nix
+    ../../modules/vault-moonlight.nix
   ];
+
+  # Linux 6.12 LTS avoids a 6.18 amdgpu Raven Ridge (DCN 1.0) link encoder regression
+  # so HDMI/DP outputs work cleanly for the on-demand Moonlight projector kiosk.
+  boot.kernelPackages = pkgs.linuxPackages_6_12;
 
   # Hybrid BIOS + UEFI bootloader (disko sets boot.loader.grub.device from EF02).
   boot.loader.grub = {
@@ -126,6 +131,9 @@ in
   # Auto-wake docked Steam Deck via WoL and launch Moonlight on the Android TV projector
   # whenever the Nintendo Switch Pro Controller connects to the projector over Bluetooth.
   services.projectorGameTrigger.enable = true;
+
+  # On-demand wired Moonlight Wayland kiosk on vault HDMI (Vega 8 VA-API + PipeWire + Bluetooth).
+  services.vaultMoonlight.enable = true;
 
   system.stateVersion = "26.05";
 }

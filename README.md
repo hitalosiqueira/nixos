@@ -90,6 +90,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
 │   ├── ntfy-alerts.nix             # Shared sandboxed systemd OnFailure & smartd -> ntfy alert module (`vault`, `hsiq`)
 │   ├── ntfy-server.nix             # Opt-in Tailscale-only self-hosted ntfy push notification server behind Caddy (`:8443`)
 │   ├── projector-game-trigger.nix  # Opt-in `vault` daemon: watches projector ADB for Switch Pro Controller connect -> WoL docked Steam Deck + launch Moonlight
+│   ├── vault-moonlight.nix         # Opt-in `vault` on-demand Wayland Moonlight kiosk (`cage` + `moonlight-qt` + Vega 8 VA-API + PipeWire + Bluetooth Switch Pro Controller)
 │   ├── remote-access.nix           # Shared Avahi mDNS publishing and hardened key-only OpenSSH config (`vault`, `installer`)
 │   ├── syncthing-vault.nix         # Always-on Tailscale-only Syncthing peer for `vault` (localhost GUI, systemd-hardened)
 │   ├── vault-alerts.nix            # Vault service OnFailure, smartd & weekly sandboxed heartbeat push alerts via ntfy + sops-nix
@@ -567,6 +568,9 @@ jf                             # launch native jellyfin-desktop
 projector setup                # first-time wireless ADB pairing
 movie-night                    # or `projector movie` / Vicinae "Projector Movie Night"
 game-night                     # or `projector game` (WoL docked Steam Deck + launch Moonlight; also auto-triggered by Switch Pro Controller via vault)
+ssh -t vault vault-moonlight bt-pair  # pair Switch Pro Controller to vault's USB BT dongle (wired HDMI Moonlight kiosk)
+ssh -t vault vault-moonlight pair     # pair vault Moonlight kiosk with Steam Deck Sunshine (1080p60 @ 30 Mbps over wired Gigabit)
+ssh vault vault-moonlight start       # start / stop / ui / status for vault's on-demand HDMI Moonlight kiosk (also auto-starts on controller connect)
 ```
 
 ### Android Fleet Integration (`Pixel 9 Pro XL` & `Galaxy Tab S7+`)
