@@ -192,7 +192,7 @@ let
       for svc in tailscaled sshd systemd-resolved sunshine-deck.service home-deck-Mounts-retro.automount; do
         printf '%-34s %s\n' "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
       done
-      for usvc in syncthing.service deck-harvest.timer deck-emu-sync.timer; do
+      for usvc in syncthing.service beszel-agent.service deck-harvest.timer deck-emu-sync.timer; do
         printf '%-34s %s\n' "$usvc" "$(systemctl --user is-active "$usvc" 2>/dev/null || true)"
       done
       if systemctl --user cat deck-harvest.service >/dev/null 2>&1; then

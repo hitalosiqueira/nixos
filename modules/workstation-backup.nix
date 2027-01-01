@@ -89,6 +89,29 @@ let
         WARN="''${WARN}- Restic wrapper $RESTIC_BIN not found."$'\n'
       fi
 
+      ${lib.optionalString cfg.secondary.enable ''
+        SEC_BIN="/run/current-system/sw/bin/restic-${cfg.secondary.name}"
+        SEC_CHECK_OK=1
+        ${lib.optionalString (cfg.secondary.healthCheckUrl != null) ''
+          SEC_CODE="$(curl -sS --connect-timeout 5 --max-time 8 -o /dev/null -w '%{http_code}' ${lib.escapeShellArg cfg.secondary.healthCheckUrl} || true)"
+          if [ -z "$SEC_CODE" ] || [ "$SEC_CODE" = "000" ] || [ "$SEC_CODE" -ge 500 ]; then
+            SEC_CHECK_OK=0
+          fi
+        ''}
+        if [ "$SEC_CHECK_OK" -eq 1 ] && [ -x "$SEC_BIN" ]; then
+          SEC_TIME="$("$SEC_BIN" --no-lock --cache-dir /var/cache/workstation-backup-check snapshots --latest 1 --json 2>/dev/null | jq -r 'max_by(.time).time // empty' || true)"
+          if [ -n "$SEC_TIME" ]; then
+            SEC_EPOCH="$(date -d "$SEC_TIME" +%s 2>/dev/null || echo 0)"
+            SEC_AGE_HOURS=$(( (NOW_EPOCH - SEC_EPOCH) / 3600 ))
+            if [ "$SEC_EPOCH" -eq 0 ] || [ "$SEC_AGE_HOURS" -gt ${toString cfg.freshnessCheck.maxBackupAgeHours} ]; then
+              WARN="''${WARN}- Latest secondary Restic snapshot (${cfg.secondary.name}) is ''${SEC_AGE_HOURS}h old (last: ''${SEC_TIME}, threshold: ${toString cfg.freshnessCheck.maxBackupAgeHours}h)."$'\n'
+            fi
+          else
+            WARN="''${WARN}- Failed to query latest secondary Restic snapshot (${cfg.secondary.name})."$'\n'
+          fi
+        fi
+      ''}
+
       DISK_PCT="$(df --output=pcent / | tail -n 1 | tr -dc '0-9')"
       if [ -n "$DISK_PCT" ] && [ "$DISK_PCT" -ge ${toString cfg.freshnessCheck.diskWarnPercent} ]; then
         WARN="''${WARN}- Root disk usage is ''${DISK_PCT}% (threshold: ${toString cfg.freshnessCheck.diskWarnPercent}%)."$'\n'

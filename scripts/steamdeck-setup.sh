@@ -15,7 +15,8 @@ Provision a SteamOS Steam Deck over SSH without disabling steamos-readonly:
      helper (`deck-second-screen`), and hybrid ROM auto-sync (`deck-emu-sync.timer`)
   5. Installs static Ludusavi + daily deck-harvest.timer + `deck-emu-check`
      (saves & screenshots -> ~/Sync/steamdeck, retro library status)
-  6. Installs portable $HOME CLI tools (rg, fd, fzf, zoxide, btop), Catppuccin tmux & bashrc.d
+  6. Installs portable $HOME CLI tools (rg, fd, fzf, zoxide, btop, atuin),
+     Tailscale-only Beszel metrics agent, Catppuccin tmux & bashrc.d
 
 Options:
   --hostname <name>   Tailscale MagicDNS hostname (default: steamdeck)
@@ -1684,6 +1685,67 @@ if [[ "$SKIP_CLI" -eq 0 ]]; then
   install_github_tar_bin "junegunn/fzf" 'fzf-[0-9.]+-linux_amd64\.tar\.gz' "fzf"
   install_github_tar_bin "ajeetdsouza/zoxide" 'zoxide-[0-9.]+-x86_64-unknown-linux-musl\.tar\.gz' "zoxide"
   install_github_tar_bin "aristocratos/btop" 'btop-x86_64-unknown-linux-musl\.tbz' "btop"
+  install_github_tar_bin "atuinsh/atuin" 'atuin-x86_64-unknown-linux-musl\.tar\.gz' "atuin"
+  install_github_tar_bin "henrygd/beszel" 'beszel-agent_linux_amd64\.tar\.gz' "beszel-agent"
+
+  mkdir -p "$HOME/.config/atuin"
+  if [[ ! -f "$HOME/.config/atuin/config.toml" ]]; then
+    cat > "$HOME/.config/atuin/config.toml" <<'ATUIN_EOF'
+# Managed by steamdeck-setup
+auto_sync = true
+sync_frequency = "10m"
+sync_address = "https://vault.tail04b7a1.ts.net:8444"
+style = "compact"
+filter_mode = "global"
+search_mode = "fuzzy"
+ATUIN_EOF
+  fi
+
+  cat > "$HOME/.local/bin/deck-beszel-agent" <<'BESZEL_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+TS_BIN="/var/opt/tailscale/bin/tailscale"
+[[ -x "$TS_BIN" ]] || TS_BIN="$(command -v tailscale || true)"
+
+ts_ip=""
+for _ in $(seq 1 30); do
+  if [[ -n "$TS_BIN" ]]; then
+    ts_ip="$("$TS_BIN" ip -4 2>/dev/null | head -n 1 || true)"
+    [[ -n "$ts_ip" ]] && break
+  fi
+  sleep 1
+done
+
+if [[ -z "$ts_ip" ]]; then
+  echo "Error: Tailscale IPv4 not available; refusing to bind beszel-agent on non-Tailscale interface." >&2
+  exit 1
+fi
+
+export LISTEN="${ts_ip}:45876"
+export KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIpBl6X0QGYWOQDaoJ+UoBkrZ0dBPzLsKIxQm2vjpIy7"
+exec "$HOME/.local/bin/beszel-agent"
+BESZEL_EOF
+  chmod 755 "$HOME/.local/bin/deck-beszel-agent"
+
+  mkdir -p "$HOME/.config/systemd/user"
+  cat > "$HOME/.config/systemd/user/beszel-agent.service" <<'BESZEL_UNIT_EOF'
+[Unit]
+Description=Beszel metrics agent (Tailscale-only)
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/deck-beszel-agent
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+BESZEL_UNIT_EOF
+
+  systemctl --user daemon-reload
+  systemctl --user enable beszel-agent.service
+  systemctl --user restart beszel-agent.service
 
   cat > "$HOME/.tmux.conf" <<'TMUX_EOF'
 # Managed by steamdeck-setup (Catppuccin Mocha)
@@ -1733,6 +1795,9 @@ if command -v zoxide >/dev/null 2>&1; then
 fi
 if command -v fzf >/dev/null 2>&1; then
   eval "$(fzf --bash 2>/dev/null || true)"
+fi
+if command -v atuin >/dev/null 2>&1; then
+  eval "$(atuin init bash 2>/dev/null || true)"
 fi
 BASHRC_EOF
 

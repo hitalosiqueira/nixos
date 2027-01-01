@@ -116,7 +116,7 @@ let
       if [ -n "$USER_TIMERS" ]; then
         printf 'User timers:\n%s\n' "$USER_TIMERS"
       fi
-      for unit in restic-backups-workstation.service restic-workstation-verify.service workstation-backup-check.service; do
+      for unit in restic-backups-workstation.service restic-backups-workstation-extreme-pro.service restic-workstation-verify.service workstation-backup-check.service; do
         if systemctl cat "$unit" >/dev/null 2>&1; then
           RESULT="$(systemctl show "$unit" -p Result --value 2>/dev/null || true)"
           printf '%-36s last result: %s\n' "$unit" "$RESULT"
@@ -193,6 +193,11 @@ let
         else
           echo "restic-workstation not configured on this host"
         fi
+        if [ -x /run/current-system/sw/bin/restic-workstation-extreme-pro ]; then
+          echo ""
+          echo "--- Extreme Pro Secondary Snapshots ---"
+          /run/wrappers/bin/sudo /run/current-system/sw/bin/restic-workstation-extreme-pro snapshots --latest 3 --group-by host || true
+        fi
       fi
       if [ "$VAULT" -eq 1 ]; then
         section "Vault Server (SSH)"
@@ -209,7 +214,13 @@ let
           if [ -d /srv/media ]; then
             echo "Media:   $(du -sh /srv/media 2>/dev/null | awk "{print \$1}") (/srv/media)"
           fi
-          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding adguardhome bitron-gate jellyfin seerr sonarr radarr bazarr prowlarr qbittorrent vpn-netns-wg-torrent glance beszel-hub beszel-agent smartd; do
+          ls /mnt/extreme-pro >/dev/null 2>&1 || true
+          if mountpoint -q /mnt/extreme-pro 2>/dev/null; then
+            echo "ExtPro:  mounted ($(df -h /mnt/extreme-pro --output=used,size,pcent | tail -n 1 | tr -s " "))"
+          else
+            echo "ExtPro:  not mounted"
+          fi
+          for svc in vaultwarden caddy tailscaled syncthing postgresql ntfy-sh atuin miniflux linkding adguardhome bitron-gate jellyfin seerr sonarr radarr bazarr prowlarr qbittorrent vpn-netns-wg-torrent glance beszel-hub beszel-agent restic-rest-server smartd; do
             if systemctl cat "$svc.service" >/dev/null 2>&1; then
               printf "%-22s %s\n" "$svc" "$(systemctl is-active "$svc" 2>/dev/null || true)"
             fi

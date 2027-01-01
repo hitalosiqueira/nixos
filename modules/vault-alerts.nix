@@ -15,6 +15,15 @@ let
   ytSyncEnabled =
     lib.attrByPath [ "services" "vaultMedia" "enable" ] false config
     && lib.attrByPath [ "services" "vaultMedia" "ytSync" "enable" ] false config;
+  extremeProResticEnabled =
+    config.services.vaultBackup.enable
+    && (lib.attrByPath [ "services" "vaultBackup" "extremeProRestic" "enable" ] false config);
+  extremeProMountPoint = lib.attrByPath [
+    "services"
+    "vaultBackup"
+    "extremeProRestic"
+    "mountPoint"
+  ] "/mnt/extreme-pro" config;
   enabledVpnNetns = map (name: "vpn-netns-${name}") (
     builtins.attrNames (
       lib.filterAttrs (_: inst: inst.enable) (lib.attrByPath [ "services" "vpnNetns" ] { } config)
@@ -56,6 +65,7 @@ let
       pkgs.curl
       pkgs.jq
       pkgs.systemd
+      pkgs.util-linux
     ];
     text = ''
       NTFY_URL="$(cat "${effectiveUrlFile}")"
@@ -103,6 +113,34 @@ let
         BACKUP_INFO="''${BACKUP_RESULT} (''${BACKUP_TIME})"
       fi
 
+      EXTREME_PRO_INFO=""
+      ${lib.optionalString extremeProResticEnabled ''
+        EP_MOUNT=${lib.escapeShellArg extremeProMountPoint}
+        EP_BIN="/run/current-system/sw/bin/restic-vaultwarden-extreme-pro"
+        ls "$EP_MOUNT" >/dev/null 2>&1 || true
+        if mountpoint -q "$EP_MOUNT" 2>/dev/null; then
+          if [ -x "$EP_BIN" ]; then
+            EP_SNAP_TIME="$("$EP_BIN" --no-lock --cache-dir /var/cache/vault-heartbeat snapshots --latest 1 --json 2>/dev/null | jq -r 'max_by(.time).time // empty' || true)"
+            if [ -n "$EP_SNAP_TIME" ]; then
+              EP_SNAP_EPOCH="$(date -d "$EP_SNAP_TIME" +%s 2>/dev/null || echo 0)"
+              EP_NOW_EPOCH="$(date +%s)"
+              EP_AGE_HOURS=$(( (EP_NOW_EPOCH - EP_SNAP_EPOCH) / 3600 ))
+              EXTREME_PRO_INFO="''${EP_SNAP_TIME} (''${EP_AGE_HOURS}h ago)"
+              if [ "$EP_SNAP_EPOCH" -eq 0 ] || [ "$EP_AGE_HOURS" -gt ${toString cfg.heartbeat.maxBackupAgeHours} ]; then
+                ATTN=1
+                WARNINGS="''${WARNINGS}- Latest Extreme Pro Restic snapshot is ''${EP_AGE_HOURS}h old (threshold: ${toString cfg.heartbeat.maxBackupAgeHours}h)"$'\n'
+              fi
+            else
+              ATTN=1
+              EXTREME_PRO_INFO="unavailable (failed to query Extreme Pro Restic repo)"
+              WARNINGS="''${WARNINGS}- Failed to query latest Extreme Pro Restic snapshot"$'\n'
+            fi
+          fi
+        else
+          EXTREME_PRO_INFO="skipped (SSD not mounted)"
+        fi
+      ''}
+
       BOOTED_KERNEL="$(readlink -f /run/booted-system/kernel 2>/dev/null || true)"
       CURRENT_KERNEL="$(readlink -f /run/current-system/kernel 2>/dev/null || true)"
       if [ -n "$BOOTED_KERNEL" ] && [ -n "$CURRENT_KERNEL" ] && [ "$BOOTED_KERNEL" != "$CURRENT_KERNEL" ]; then
@@ -113,18 +151,23 @@ let
         REBOOT_STATUS="no"
       fi
 
+      EP_LINE=""
+      if [ -n "$EXTREME_PRO_INFO" ]; then
+        EP_LINE=$'\n'"Extreme Pro backup: ''${EXTREME_PRO_INFO}"
+      fi
+
       if [ "$ATTN" -ne 0 ]; then
         TITLE="${config.networking.hostName}: weekly heartbeat (ATTENTION)"
         PRIORITY="high"
         TAGS="warning,rotating_light"
-        BODY="$(printf 'ATTENTION:\n%s\nUptime: %s\nRoot disk:%s\nReboot required: %s\nLatest backup: %s\n\nServices:\n%s' \
-          "$WARNINGS" "$UPTIME" "$DISK" "$REBOOT_STATUS" "$BACKUP_INFO" "$SERVICES")"
+        BODY="$(printf 'ATTENTION:\n%s\nUptime: %s\nRoot disk:%s\nReboot required: %s\nLatest backup: %s%s\n\nServices:\n%s' \
+          "$WARNINGS" "$UPTIME" "$DISK" "$REBOOT_STATUS" "$BACKUP_INFO" "$EP_LINE" "$SERVICES")"
       else
         TITLE="${config.networking.hostName}: weekly heartbeat"
         PRIORITY="low"
         TAGS="white_check_mark,heart"
-        BODY="$(printf 'Uptime: %s\nRoot disk:%s\nReboot required: %s\nLatest backup: %s\n\nServices:\n%s' \
-          "$UPTIME" "$DISK" "$REBOOT_STATUS" "$BACKUP_INFO" "$SERVICES")"
+        BODY="$(printf 'Uptime: %s\nRoot disk:%s\nReboot required: %s\nLatest backup: %s%s\n\nServices:\n%s' \
+          "$UPTIME" "$DISK" "$REBOOT_STATUS" "$BACKUP_INFO" "$EP_LINE" "$SERVICES")"
       fi
 
       curl -fsS \
@@ -272,6 +315,7 @@ in
           Type = "oneshot";
           ExecStart = lib.getExe heartbeatScript;
           CacheDirectory = "vault-heartbeat";
+          ReadOnlyPaths = lib.optional extremeProResticEnabled "-${extremeProMountPoint}";
         };
       };
     };

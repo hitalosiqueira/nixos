@@ -127,7 +127,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Standalone Sunshine & Tablet 2nd Monitor (`tab-s7-de-hitalo`) | `deck sunshine on\|off\|enable\|disable\|status`, `deck second-screen start\|stop\|toggle\|status [--res 1920x1200]`, or on-Deck launchers (`Toggle Sunshine Stream`, `Tablet Second Monitor`) + Moonlight apps (`Desktop`, `Tablet Extended Monitor`, `Cemu Dual Screen (Wii U)`) |
 | Retro / EmuDeck hybrid library, pinning & native ports | `deck emu status` / `deck emu mode <hybrid\|nas\|travel\|status>` / `deck emu pin [sys] [--nvme\|--sd]` / `deck emu unpin [sys]` / `deck emu list [sys]` / `deck emu sync [--offline]` / `deck emu port <list\|install\|remove>` / `deck emu push <sys> <files>` / `deck emu push-bios <files>` / `deck emu dualscreen` |
 | Manual Sunshine control on Deck | `stream-on` / `stream-off` / `stream-status` |
-| Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`; checks `sunshine-deck.service`, KMS `setcap`, sudoers, `deck-emu-sync.timer`, MagicDNS) |
+| Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`; checks `sunshine-deck.service`, KMS `setcap`, sudoers, `beszel-agent.service`, `deck-emu-sync.timer`, MagicDNS) |
 | Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair [--no-vault\|--vault-only]` (pairs `steamdeck`, `hsiq`, and always-on `vault` → Restic + Extreme Pro mirror) |
 | Run Ludusavi + EmuDeck + screenshot harvest now | `deck harvest` (runs daily via `deck-harvest.timer` → `~/Sync/steamdeck` → `vault` Restic + `/mnt/extreme-pro/backups/steamdeck`) |
 | Clean orphaned Steam `compatdata`/`shadercache` | `deck clean [--dry-run]` (skips installed games, redistributables, and non-Steam shortcuts) |
