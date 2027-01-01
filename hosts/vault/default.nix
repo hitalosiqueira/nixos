@@ -65,10 +65,15 @@ in
     rsync
   ];
 
-  # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix.
+  # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix,
+  # local encrypted Restic backup + Tailscale REST server (:8458) on Extreme Pro SSD,
+  # plus daily exFAT-safe mirror of Steam Deck saves/screenshots onto Extreme Pro SSD.
   services.vaultBackup = {
     enable = true;
     repository = "rclone:gdrive:vaultwarden-restic";
+    extremeProMirror.enable = true;
+    extremeProRestic.enable = true;
+    restServer.enable = true;
   };
 
   # Push failure alerts for vaultwarden, caddy, and backup units via ntfy.sh.
@@ -123,6 +128,7 @@ in
   # read-only Samba SMB3 share (optional NFSv4) on LAN/Tailscale, and RomM at http://games.home + :8457).
   services.vaultRetroNas = {
     enable = true;
+    exfatWriteGroupGid = config.ids.gids.restic;
     lanIp = "192.168.1.141";
     openLanAccess = true;
     romm.useSopsEnv = true;

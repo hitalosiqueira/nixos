@@ -62,10 +62,16 @@ in
     };
   };
 
-  # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix.
+  # Off-site encrypted Restic backups to Google Drive via Rclone + sops-nix,
+  # plus secondary encrypted Restic backups to vault's Extreme Pro SSD over Tailscale HTTPS (:8458).
   services.workstationBackup = {
     enable = true;
     repository = "rclone:gdrive:hsiq-restic";
+    secondary = {
+      enable = true;
+      repository = "rest:https://vault.tail04b7a1.ts.net:8458/hsiq-restic";
+      healthCheckUrl = "https://vault.tail04b7a1.ts.net:8458/";
+    };
     extraPaths = [
       "/home/${identity.username}/Sync/steamdeck"
       "/home/${identity.username}/Sync/pixel"

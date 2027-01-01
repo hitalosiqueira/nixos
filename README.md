@@ -34,7 +34,7 @@ Multi-host declarative NixOS (`26.11`, `x86_64-linux`) configuration managed wit
   - `earlyoom` enabled alongside `zramSwap` (with unencrypted disk swap disabled on `hsiq`) to keep the desktop responsive under heavy memory pressure without spilling RAM to unencrypted disk.
 - **Steam Deck (SteamOS) Integration (`hsiq` & `vault`)**:
   - Update-proof SteamOS provisioning via `nix run ~/nixos#steamdeck-setup` (never disables `steamos-readonly`): installs `lib/identity.nix` SSH keys, static Tailscale in `/var/opt/tailscale` (with MagicDNS + `PATH`), lingered Syncthing user service in `~/.local/bin/syncthing` (runs in Game Mode too), declarative Flatpaks (`Sunshine`, `Bitwarden`, `Deskflow`, `VLC`, `ProtonUp-Qt`, `Flatseal`), standalone Sunshine toggle (`deck-stream-toggle` + `.desktop`), extended tablet second-monitor manager (`deck-second-screen` + `.desktop` + Sunshine `apps.json` profiles for `Desktop`, `Tablet Extended Monitor`, and `Cemu Dual Screen (Wii U)`), daily Ludusavi + EmuDeck saves/BIOS + Steam screenshot harvesting (`deck-harvest.timer` → `~/Sync/steamdeck`, with `.last-harvest` freshness monitored by `hsiq`), `deck-emu-check`, and portable `$HOME` CLI/tmux dotfiles (`rg`, `fd`, `fzf`, `zoxide`, `btop`, Catppuccin Mocha `~/.tmux.conf`).
-  - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck sunshine on|off|enable|disable|status`, `deck second-screen start|stop|toggle|status` (for Galaxy Tab S7+ extended 2nd screen), `deck emu status|mode|pack|unpack|port|push|push-bios|dualscreen` (EmuDeck NAS-by-default, travel pack & native ports workflow), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
+  - Unified `deck` CLI (`home-manager/steamdeck.nix`) + Vicinae entry (`Stream Steam Deck`): `deck stream` (auto LAN `steamdeck.local` vs Tailscale + Sunshine auto-teardown), `deck sunshine on|off|enable|disable|status`, `deck second-screen start|stop|toggle|status` (for Galaxy Tab S7+ extended 2nd screen), `deck emu status|mode|pin|unpin|list|sync|port|push|push-bios|dualscreen` (EmuDeck hybrid NVMe/SD/Vault NAS library, per-game pinning, travel offline mode & native ports workflow), `deck status` (also `syshealth --deck`), `deck sync-pair` (Tailscale-only Syncthing auto-pairing with relays disabled), `deck harvest`, `deck mount`/`umount` (`sshfs`), `deck push`/`pull` (`rsync`), `deck mode desktop|gaming`, `deck sleep`/`reboot`/`poweroff`/`wake`, and `deck vpn on|off|status` (routes Deck through `vault` as a Tailscale exit node).
   - Tailscale-only `Deskflow` KVM & clipboard sharing (`tailscale0:24800`), declarative `steamdeck` SSH host config, and off-site encrypted Restic backups of `~/Sync/steamdeck` via `hsiq` with zero credentials on the Deck.
 - **Android Fleet Integration (`Pixel 9 Pro XL` & `Galaxy Tab S7+`)**:
   - KDE Connect (`workstation.kdeconnect.enable`, scoped to `tailscale0` on `hsiq` via `tailscaleOnly = true`, with declarative `kdeconnect-sync-peers` in `home-manager/kdeconnect.nix` resolving Tailscale peer IPs for `pixel-9-pro-xl`, `tab-s7-de-hitalo`, and `steamdeck` into `customDevices` on login & rebuild) for Plasma 6 notifications, clipboard sync, battery indicator, and file drops over Tailscale.
@@ -282,7 +282,7 @@ Workstations install `sbctl` and support opt-in Secure Boot signing via `worksta
 
 ### Off-Site `hsiq` Workstation Restic Backups (`sops-nix`)
 
-`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced device data (`~/Sync/steamdeck`, `~/Sync/pixel`, `~/Sync/tablet`, `~/Sync/iptv`, and `~/Sync/notes` via `extraPaths`) to Google Drive (`rclone:gdrive:hsiq-restic`), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
+`hsiq` runs daily encrypted Restic backups of essential keys/configs, user directories, and synced device data (`~/Sync/steamdeck`, `~/Sync/pixel`, `~/Sync/tablet`, `~/Sync/iptv`, and `~/Sync/notes` via `extraPaths`) to both **Google Drive** (`rclone:gdrive:hsiq-restic`) and **`vault`'s Extreme Pro SSD** (`rest:https://vault.tail04b7a1.ts.net:8458/hsiq-restic` via Tailscale-only `restic-rest-server`, skipped cleanly when offline/unplugged), with `ntfy.sh` failure alerts. Secrets live encrypted in `secrets/hsiq.yaml` and are decrypted via `/home/hsiq/.config/sops/age/keys.txt`.
 
 To trigger, inspect, verify, or restore workstation backups manually:
 
@@ -295,7 +295,7 @@ sudo restic-workstation restore latest --target /tmp/hsiq-restore
 
 ### Off-Site `vault` Restic Backups to Google Drive (`sops-nix`)
 
-`vault` runs daily encrypted Restic backups of `/var/backup/vaultwarden`, daily `zstd`-compressed PostgreSQL dumps (`/var/backup/postgresql/all.sql.zstd` for Atuin, Miniflux, and Linkding), `/var/lib/linkding`, and `/var/lib/ntfy-sh` to Google Drive (`rclone:gdrive:vaultwarden-restic`, using least-privilege `drive.file` scope). Secrets live encrypted in `secrets/vault.yaml` for both your admin age key and `vault`'s SSH host key.
+`vault` runs daily encrypted Restic backups of `/var/backup/vaultwarden`, daily `zstd`-compressed PostgreSQL dumps (`/var/backup/postgresql/all.sql.zstd` for Atuin, Miniflux, Linkding, and RomM), `/var/lib/linkding`, `/var/lib/ntfy-sh`, `/var/lib/syncthing/steamdeck`, and media metadata DBs to both **Google Drive** (`rclone:gdrive:vaultwarden-restic`, using least-privilege `drive.file` scope) and the attached **Extreme Pro SSD** (`/mnt/extreme-pro/backups/vault-restic`, skipped cleanly when unplugged; CLI: `restic-vaultwarden-extreme-pro`), alongside a Tailscale-only `restic-rest-server` (`:8458` → `/mnt/extreme-pro/backups/restic`) for `hsiq` and a browsable exFAT mirror of Steam Deck saves (`/mnt/extreme-pro/backups/steamdeck`). Secrets live encrypted in `secrets/vault.yaml` for both your admin age key and `vault`'s SSH host key.
 
 To trigger or inspect backups manually on `vault`:
 
@@ -536,9 +536,9 @@ myGit.enable = true;
    deck status
    nix run ~/nixos#steamdeck-setup -- --harden-ssh steamdeck
    ```
-4. **Auto-pair Syncthing & trigger first save/screenshot harvest** (Tailscale-only `tcp://:22000`, global discovery & relays disabled; replicates `~/Sync/steamdeck` into `hsiq`'s daily encrypted Restic backup):
+4. **Auto-pair Syncthing & trigger first save/screenshot harvest** (Tailscale-only `tcp://:22000`, global discovery & relays disabled; pairs `steamdeck`, `hsiq`, and always-on `vault` so `~/Sync/steamdeck` is backed up daily via Restic on `hsiq`/`vault` and mirrored daily via exFAT-safe `rsync` to `/mnt/extreme-pro/backups/steamdeck` whenever the SanDisk Extreme Pro SSD is attached to `vault`):
    ```bash
-   deck sync-pair
+   deck sync-pair          # supports --no-vault or --vault-only
    deck harvest
    ```
 5. **Stream Steam Deck → `hsiq` (one command or Vicinae `Stream Steam Deck`)**:
@@ -550,10 +550,11 @@ myGit.enable = true;
    - **Files**: `deck mount` / `deck umount` (`~/Mounts/steamdeck` via `sshfs`) or `deck push <files> [dst]` / `deck pull <src> [dst]`.
    - **Exit Node (`vault`)**: Once `vault` is deployed, run `ssh hsiq@vault 'sudo tailscale set --advertise-exit-node'` and approve it in the Tailscale Admin Console. Then toggle `deck vpn on` / `deck vpn off` on hotel/public Wi-Fi.
    - **Vaultwarden**: Open `https://vault.tail04b7a1.ts.net` in the Deck browser or point the Bitwarden Flatpak at your self-hosted server URL.
-7. **Retro Game NAS, Travel Mode & On-Demand Native Ports**:
-   - **NAS-by-default**: `steamdeck-setup` configures read-only SMB3 automount at `~/Mounts/retro`, grants Flatpak emulators read-only access (`flatpak override --user --filesystem=/home/deck/Mounts/retro:ro`), and sets RetroArch `cache_directory` for `.zip` extraction on read-only mounts. Switch ES-DE anytime with `deck emu mode nas` / `deck emu mode travel` / `deck emu mode status`.
-   - **Travel packing**: `deck emu pack [sys]` fuzzy-picks games from `/mnt/retro/roms` (`Tab` multi-select, auto-packs `.m3u` multi-disc companions) onto the Deck; `deck emu unpack [sys]` removes local copies to reclaim SD space (originals stay on `vault`).
-   - **Native ports**: `deck emu port list` / `install` / `remove` manages the `.tar` native port archives in `/home/deck/Mounts/retro/roms/linux/` directly onto Deck NVMe over SMB3.
+7. **Retro Game NAS, Travel Mode, On-Demand Native Ports & Maintenance**:
+   - **Hybrid NVMe / SD / Vault NAS library**: `steamdeck-setup` configures a read-only SMB3 automount with `cache=loose,actimeo=60,rsize=4194304` at `~/Mounts/retro`, grants Flatpak emulators access to `~/Mounts/retro:ro`, `~/Emulation`, and `/run/media/deck`, sets RetroArch `cache_directory`, and installs `deck-emu-sync` (auto-refreshed hourly by `deck-emu-sync.timer` while respecting `travel` mode) + the on-Deck `Retro ROM Storage Manager` GUI (`deck-emu-pin-gui`, including Native Linux Ports install/remove). In `hybrid` mode (`deck emu mode hybrid`), ES-DE reads `~/Emulation/roms-library` where symlinks resolve with **NVMe > SD Card > Vault NAS** precedence so pinned games load locally while unpinned games stream on demand; `deck emu mode travel` hides NAS symlinks offline without breaking favorites or artwork.
+   - **Per-game pinning**: `deck emu pin [sys] [--nvme|--sd]` (or `Retro ROM Storage Manager` on the Deck) copies selected games directly from `vault` SMB3 to NVMe or SD card (auto-including `.m3u` discs and moving across tiers cleanly); `deck emu unpin [sys]` deletes local copies and flips symlinks back to `vault`; `deck emu list [sys]` shows pinned games and free space.
+   - **Native ports**: `deck emu port list` / `install` / `remove` (or `Retro ROM Storage Manager` → `Native Linux Ports` on the Deck) manages the `.tar` native port archives in `/home/deck/Mounts/retro/roms/linux/` directly onto Deck NVMe over SMB3.
+   - **Upgrades, Flatpaks & storage cleanup**: `deck update` upgrades binaries/Flatpaks (Bitwarden, Deskflow, VLC, ProtonUp-Qt, Flatseal, Heroic, Jellyfin Media Player, Moonlight) and runs `deck status` drift checks (`sunshine-deck.service`, KMS `setcap`, passwordless sudoers, MagicDNS); `deck clean [--dry-run]` safely finds and removes orphaned Steam `compatdata`/`shadercache` folders while preserving installed games and non-Steam shortcuts.
 
 ### Home Cinema, Media & Android TV Projector (`hsiq` & `vault`)
 

@@ -224,6 +224,12 @@ in
         ++ lib.optional (
           config.services.vaultBackup.enable && config.services.vaultBackup.verifyTimer.enable
         ) "restic-vaultwarden-verify"
+        ++ lib.optional (
+          config.services.vaultBackup.enable && config.services.vaultBackup.extremeProRestic.enable
+        ) "restic-backups-vaultwarden-extreme-pro"
+        ++ lib.optional (
+          config.services.vaultBackup.enable && config.services.vaultBackup.extremeProMirror.enable
+        ) "vault-steamdeck-extreme-pro-mirror"
         ++ lib.optionals config.services.postgresql.enable [
           "postgresql"
         ]

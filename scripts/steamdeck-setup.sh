@@ -9,9 +9,10 @@ Provision a SteamOS Steam Deck over SSH without disabling steamos-readonly:
   1. Installs SSH authorized keys from lib/identity.nix and enables sshd
   2. Installs update-proof Tailscale in /var/opt/tailscale + systemd service + MagicDNS
   3. Installs update-proof Syncthing in ~/.local/bin + lingered user service
-  4. Installs declarative Flathub Flatpaks (Sunshine, Bitwarden, Deskflow, VLC,
-     ProtonUp-Qt, Flatseal) + standalone Sunshine toggle, extended tablet second
-     monitor helper (`deck-second-screen`), and Desktop Mode display prep hooks
+  4. Installs declarative Flathub Flatpaks (Bitwarden, Deskflow, VLC, ProtonUp-Qt,
+     Flatseal, Heroic, Jellyfin Media Player, Moonlight) + Gaming Mode KMS Sunshine
+     (`sunshine-deck.service`), passwordless sudoers, extended tablet second monitor
+     helper (`deck-second-screen`), and hybrid ROM auto-sync (`deck-emu-sync.timer`)
   5. Installs static Ludusavi + daily deck-harvest.timer + `deck-emu-check`
      (saves & screenshots -> ~/Sync/steamdeck, retro library status)
   6. Installs portable $HOME CLI tools (rg, fd, fzf, zoxide, btop), Catppuccin tmux & bashrc.d
@@ -304,11 +305,27 @@ if [[ "$DNS_CHANGED" -eq 1 ]]; then
 else
   sudo systemctl enable --now tailscaled
 fi
-if "${TS_BIN_DIR}/tailscale" status --json 2>/dev/null | grep -Fq '"BackendState": "Running"'; then
-  sudo "${TS_BIN_DIR}/tailscale" set --hostname="${TS_HOSTNAME}" --operator="${USER}"
-else
-  sudo "${TS_BIN_DIR}/tailscale" up --hostname="${TS_HOSTNAME}" --operator="${USER}"
-fi
+TS_STATE=""
+for _ in $(seq 1 30); do
+  TS_STATE="$("${TS_BIN_DIR}/tailscale" status --json 2>/dev/null | sed -n 's/.*"BackendState":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+  if [[ -n "$TS_STATE" && "$TS_STATE" != "Starting" && "$TS_STATE" != "NoState" ]]; then
+    break
+  fi
+  sleep 0.5
+done
+
+case "$TS_STATE" in
+  Running)
+    sudo "${TS_BIN_DIR}/tailscale" set --hostname="${TS_HOSTNAME}" --operator="${USER}"
+    ;;
+  Stopped)
+    sudo "${TS_BIN_DIR}/tailscale" set --hostname="${TS_HOSTNAME}" --operator="${USER}"
+    sudo "${TS_BIN_DIR}/tailscale" up
+    ;;
+  *)
+    sudo "${TS_BIN_DIR}/tailscale" up --hostname="${TS_HOSTNAME}" --operator="${USER}"
+    ;;
+esac
 
 echo ""
 echo "=== [3/6] Update-Proof Syncthing (~/.local/bin/syncthing) ==="
@@ -354,12 +371,14 @@ systemctl --user enable --now syncthing.service
 echo ""
 echo "=== [4/6] Declarative Flatpaks + On-Demand Sunshine & Display Prep ==="
 FLATPAKS=(
-  dev.lizardbyte.app.Sunshine
   com.bitwarden.desktop
   org.deskflow.deskflow
   org.videolan.VLC
   net.davidotek.pupgui2
   com.github.tchx84.Flatseal
+  com.heroicgameslauncher.hgl
+  com.github.iwalton3.jellyfin-media-player
+  com.moonlight_stream.Moonlight
 )
 
 if [[ "$SKIP_FLATPAKS" -eq 0 ]]; then
@@ -369,8 +388,6 @@ if [[ "$SKIP_FLATPAKS" -eq 0 ]]; then
     echo "Updating user Flatpaks..."
     flatpak update --user -y
   fi
-  # Allow Sunshine Flatpak to invoke host sunshine-display-prep via flatpak-spawn.
-  flatpak override --user --talk-name=org.freedesktop.Flatpak dev.lizardbyte.app.Sunshine
 else
   echo "Skipping Flatpak installation (--skip-flatpaks)."
 fi
@@ -438,32 +455,32 @@ notify() {
 action="${1:-toggle}"
 case "$action" in
   on|start)
-    systemctl --user start sunshine.service
+    sudo -n systemctl start sunshine-deck.service
     notify "Sunshine started — connect Moonlight to steamdeck.local (LAN) or steamdeck (Tailscale)."
     ;;
   off|stop)
-    systemctl --user stop sunshine.service
+    sudo -n systemctl stop sunshine-deck.service
     notify "Sunshine stopped."
     ;;
   enable)
-    systemctl --user enable --now sunshine.service
+    sudo -n systemctl enable --now sunshine-deck.service
     notify "Sunshine enabled at boot and running (standalone tablet streaming ready)."
     ;;
   disable)
-    systemctl --user disable --now sunshine.service
+    sudo -n systemctl disable --now sunshine-deck.service
     notify "Sunshine disabled at boot and stopped."
     ;;
   status)
-    printf 'sunshine.service: %s (enabled: %s)\n' \
-      "$(systemctl --user is-active sunshine.service 2>/dev/null || true)" \
-      "$(systemctl --user is-enabled sunshine.service 2>/dev/null || true)"
+    printf 'sunshine-deck.service: %s (enabled: %s)\n' \
+      "$(systemctl is-active sunshine-deck.service 2>/dev/null || true)" \
+      "$(systemctl is-enabled sunshine-deck.service 2>/dev/null || true)"
     ;;
   toggle)
-    if systemctl --user is-active --quiet sunshine.service; then
-      systemctl --user stop sunshine.service
+    if systemctl is-active --quiet sunshine-deck.service; then
+      sudo -n systemctl stop sunshine-deck.service
       notify "Sunshine stopped."
     else
-      systemctl --user start sunshine.service
+      sudo -n systemctl start sunshine-deck.service
       notify "Sunshine started — ready for Moonlight (steamdeck.local / steamdeck)."
     fi
     ;;
@@ -541,8 +558,8 @@ cmd_status() {
   fi
   printf 'krfb-vmon:  %s\n' "$(command -v krfb-virtualmonitor 2>/dev/null || echo 'not installed')"
   printf 'Sunshine:   %s (enabled: %s)\n' \
-    "$(systemctl --user is-active sunshine.service 2>/dev/null || true)" \
-    "$(systemctl --user is-enabled sunshine.service 2>/dev/null || true)"
+    "$(systemctl is-active sunshine-deck.service 2>/dev/null || true)" \
+    "$(systemctl is-enabled sunshine-deck.service 2>/dev/null || true)"
   if command -v kscreen-doctor >/dev/null 2>&1; then
     echo ""
     echo "--- Outputs ---"
@@ -560,8 +577,8 @@ cmd_stop() {
   fi
   restore_sunshine_conf
   rm -f "$STATE_FILE"
-  if systemctl --user is-active --quiet sunshine.service; then
-    systemctl --user restart sunshine.service || true
+  if systemctl is-active --quiet sunshine-deck.service; then
+    sudo -n systemctl restart sunshine-deck.service || true
   fi
   notify "Extended tablet second monitor stopped; Sunshine restored to primary display."
 }
@@ -624,7 +641,7 @@ cmd_start() {
 
   printf '%s (%s %s@%s pos=%s)\n' "$secondary" "$primary" "$RES" "$FPS" "$POS" > "$STATE_FILE"
   set_sunshine_output "1"
-  systemctl --user restart sunshine.service
+  sudo -n systemctl restart sunshine-deck.service
   notify "Extended 2nd monitor ready ($secondary ${RES}@${FPS} ${POS} of $primary). Connect Moonlight on Galaxy Tab S7+."
 }
 
@@ -766,11 +783,12 @@ systemctl --user disable --now sunshine.service 2>/dev/null || true
 sudo tee /etc/systemd/system/sunshine-deck.service >/dev/null <<SUNSHINE_UNIT_EOF
 [Unit]
 Description=Sunshine self-hosted game stream host (KMS Gaming Mode + Desktop Mode)
-After=network-online.target
+After=network-online.target graphical.target
 
 [Service]
 User=${USER}
 Group=${USER}
+SupplementaryGroups=video render input
 Environment=HOME=${HOME}
 Environment=XDG_RUNTIME_DIR=/run/user/$(id -u)
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
@@ -782,12 +800,23 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target
 SUNSHINE_UNIT_EOF
 sudo systemctl daemon-reload
 sudo systemctl enable sunshine-deck.service
 if [[ -f "${SUNSHINE_OPT}/usr/bin/.rpath-patched" ]]; then
   sudo systemctl restart sunshine-deck.service
+fi
+
+# Allow non-interactive Sunshine control from deck CLI, desktop shortcuts, and prep hooks.
+SUDOERS_TMP="${REMOTE_TMP}/90-sunshine-deck"
+cat > "$SUDOERS_TMP" <<SUDOERS_EOF
+${USER} ALL=(root) NOPASSWD: /usr/bin/systemctl start sunshine-deck.service, /usr/bin/systemctl stop sunshine-deck.service, /usr/bin/systemctl restart sunshine-deck.service, /usr/bin/systemctl enable --now sunshine-deck.service, /usr/bin/systemctl disable --now sunshine-deck.service
+SUDOERS_EOF
+if sudo visudo -cf "$SUDOERS_TMP" >/dev/null 2>&1; then
+  sudo install -m 440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/90-sunshine-deck
+else
+  echo "Warning: visudo validation failed for 90-sunshine-deck; skipping sudoers install." >&2
 fi
 
 # Default Sunshine to AMD VA-API on Steam Deck (avoids buggy RADV Vulkan Video HEVC on Van Gogh)
@@ -805,6 +834,9 @@ if ! grep -Eq '^[[:space:]]*vaapi_strict_rc_buffer[[:space:]]*=' "$SUNSHINE_CONF
 fi
 if ! grep -Eq '^[[:space:]]*vaapi_quality[[:space:]]*=' "$SUNSHINE_CONF"; then
   printf 'vaapi_quality = balanced\n' >> "$SUNSHINE_CONF"
+fi
+if ! grep -Eq '^[[:space:]]*gamepad[[:space:]]*=' "$SUNSHINE_CONF"; then
+  printf 'gamepad = x360\n' >> "$SUNSHINE_CONF"
 fi
 if ! grep -Eq '^[[:space:]]*system_tray[[:space:]]*=' "$SUNSHINE_CONF"; then
   printf 'system_tray = disabled\n' >> "$SUNSHINE_CONF"
@@ -870,14 +902,648 @@ if changed:
     apps_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 PY_APPS_EOF
 
-systemctl --user daemon-reload
-if systemctl --user is-enabled --quiet sunshine.service 2>/dev/null; then
-  systemctl --user restart sunshine.service
+if [[ -f "${SUNSHINE_OPT}/usr/bin/.rpath-patched" ]] && systemctl is-enabled --quiet sunshine-deck.service 2>/dev/null; then
+  sudo systemctl restart sunshine-deck.service
 fi
+
+cat > "$HOME/.local/bin/deck-emu-sync" <<'SYNC_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+OFFLINE=0
+QUIET=0
+AUTO=0
+for arg in "$@"; do
+  case "$arg" in
+    --offline) OFFLINE=1 ;;
+    --auto) AUTO=1 ;;
+    --quiet|-q) QUIET=1 ;;
+    -h|--help)
+      echo "Usage: deck-emu-sync [--offline] [--auto] [--quiet]"
+      echo "Rebuild ~/Emulation/roms-library symlinks with precedence: NVMe > SD Card > Vault NAS."
+      echo "With --auto, respects persisted mode in ~/.config/deck-emu/mode (hybrid|travel)."
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+MODE_FILE="$HOME/.config/deck-emu/mode"
+if [[ "$AUTO" -eq 1 && "$OFFLINE" -eq 0 && -r "$MODE_FILE" ]]; then
+  saved_mode="$(tr -d '[:space:]' < "$MODE_FILE")"
+  if [[ "$saved_mode" == "travel" || "$saved_mode" == "local" ]]; then
+    OFFLINE=1
+  fi
+fi
+
+LIB_DIR="$HOME/Emulation/roms-library"
+NVME_ROMS="$HOME/Emulation/roms"
+NAS_ROMS="/home/deck/Mounts/retro/roms"
+
+SD_ROMS=""
+shopt -s nullglob
+for candidate in /run/media/deck/*/Emulation/roms; do
+  if [[ -d "$candidate" ]]; then
+    SD_ROMS="$candidate"
+    break
+  fi
+done
+shopt -u nullglob
+
+mkdir -p "$LIB_DIR"
+
+declare -A TARGET_MAP=()
+declare -A TIER_MAP=()
+
+scan_root() {
+  local root="$1"
+  local tier="$2"
+  [[ -n "$root" && -d "$root" ]] || return 0
+  local sys_dir sys entry base rel
+  shopt -s nullglob
+  for sys_dir in "$root"/*; do
+    [[ -d "$sys_dir" ]] || continue
+    sys="$(basename "$sys_dir")"
+    case "$sys" in
+      emulators|linux|.*) continue ;;
+    esac
+    for entry in "$sys_dir"/*; do
+      [[ -e "$entry" ]] || continue
+      base="$(basename "$entry")"
+      case "$base" in
+        systeminfo.txt|metadata.txt|README*|.*) continue ;;
+      esac
+      rel="${sys}/${base}"
+      TARGET_MAP["$rel"]="$entry"
+      TIER_MAP["$rel"]="$tier"
+    done
+  done
+  shopt -u nullglob
+}
+
+# Precedence: lowest to highest (later overwrites earlier)
+if [[ "$OFFLINE" -eq 0 ]]; then
+  if timeout 3 test -d "$NAS_ROMS" 2>/dev/null; then
+    scan_root "$NAS_ROMS" "nas"
+  fi
+fi
+scan_root "$SD_ROMS" "sd"
+scan_root "$NVME_ROMS" "nvme"
+
+# Prune stale symlinks no longer present in any active tier
+shopt -s nullglob
+for sys_dir in "$LIB_DIR"/*; do
+  [[ -d "$sys_dir" ]] || continue
+  sys="$(basename "$sys_dir")"
+  for link in "$sys_dir"/*; do
+    [[ -L "$link" ]] || continue
+    rel="${sys}/$(basename "$link")"
+    if [[ -z "${TARGET_MAP[$rel]+x}" ]]; then
+      rm -f "$link"
+    fi
+  done
+  rmdir "$sys_dir" 2>/dev/null || true
+done
+shopt -u nullglob
+
+nvme_cnt=0
+sd_cnt=0
+nas_cnt=0
+
+for rel in "${!TARGET_MAP[@]}"; do
+  target="${TARGET_MAP[$rel]}"
+  tier="${TIER_MAP[$rel]}"
+  dest="${LIB_DIR}/${rel}"
+  mkdir -p "$(dirname "$dest")"
+  if [[ ! -L "$dest" || "$(readlink "$dest" 2>/dev/null || true)" != "$target" ]]; then
+    ln -sfn "$target" "$dest"
+  fi
+  case "$tier" in
+    nvme) nvme_cnt=$(( nvme_cnt + 1 )) ;;
+    sd)   sd_cnt=$(( sd_cnt + 1 )) ;;
+    nas)  nas_cnt=$(( nas_cnt + 1 )) ;;
+  esac
+done
+
+if [[ "$QUIET" -eq 0 ]]; then
+  total=$(( nvme_cnt + sd_cnt + nas_cnt ))
+  mode_label="hybrid"
+  [[ "$OFFLINE" -eq 1 ]] && mode_label="offline"
+  printf 'Synced %s (%s): %d NVMe, %d SD, %d NAS (%d total)\n' \
+    "$LIB_DIR" "$mode_label" "$nvme_cnt" "$sd_cnt" "$nas_cnt" "$total"
+fi
+SYNC_EOF
+chmod 755 "$HOME/.local/bin/deck-emu-sync"
+
+mkdir -p "$HOME/.config/systemd/user"
+cat > "$HOME/.config/systemd/user/deck-emu-sync.service" <<'EMU_SYNC_SVC_EOF'
+[Unit]
+Description=Refresh EmuDeck hybrid ROM library symlinks (NVMe > SD > Vault NAS)
+After=network-online.target
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=%h/.local/bin/deck-emu-sync --auto --quiet
+EMU_SYNC_SVC_EOF
+
+cat > "$HOME/.config/systemd/user/deck-emu-sync.timer" <<'EMU_SYNC_TMR_EOF'
+[Unit]
+Description=Hourly EmuDeck hybrid ROM library symlink sync
+
+[Timer]
+OnBootSec=2m
+OnUnitActiveSec=1h
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target
+EMU_SYNC_TMR_EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now deck-emu-sync.timer
+
+cat > "$HOME/.local/bin/deck-emu-pin-gui" <<'PINGUI_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v zenity >/dev/null 2>&1; then
+  echo "Error: zenity is required for deck-emu-pin-gui." >&2
+  exit 1
+fi
+
+NVME_ROMS="$HOME/Emulation/roms"
+NAS_ROMS="/home/deck/Mounts/retro/roms"
+LIB_DIR="$HOME/Emulation/roms-library"
+
+SD_ROMS=""
+SD_MOUNT=""
+shopt -s nullglob
+for candidate in /run/media/deck/*/Emulation/roms; do
+  if [[ -d "$candidate" ]]; then
+    SD_ROMS="$candidate"
+    SD_MOUNT="$(dirname "$(dirname "$candidate")")"
+    break
+  fi
+done
+if [[ -z "$SD_ROMS" ]]; then
+  for mnt in /run/media/deck/*; do
+    if [[ -d "$mnt" && -w "$mnt" ]]; then
+      SD_MOUNT="$mnt"
+      SD_ROMS="${mnt}/Emulation/roms"
+      break
+    fi
+  done
+fi
+shopt -u nullglob
+
+nvme_free() {
+  df -h "$HOME" 2>/dev/null | awk 'NR==2 {print $4}'
+}
+
+sd_free() {
+  if [[ -n "$SD_MOUNT" && -d "$SD_MOUNT" ]]; then
+    df -h "$SD_MOUNT" 2>/dev/null | awk 'NR==2 {print $4}'
+  else
+    echo "not mounted"
+  fi
+}
+
+expand_m3u_companions() {
+  local src="$1"
+  printf '%s\n' "$src"
+  if [[ "$src" == *.m3u && -f "$src" ]]; then
+    local src_dir disc
+    src_dir="$(dirname "$src")"
+    while IFS= read -r disc || [[ -n "$disc" ]]; do
+      disc="${disc%$'\r'}"
+      [[ -z "$disc" || "$disc" == \#* ]] && continue
+      if [[ -e "${src_dir}/${disc}" ]]; then
+        printf '%s\n' "${src_dir}/${disc}"
+      fi
+    done < "$src"
+  fi
+}
+
+pin_to_tier() {
+  local tier="$1"
+  local dst_root other_root
+  if [[ "$tier" == "nvme" ]]; then
+    dst_root="$NVME_ROMS"
+    other_root="$SD_ROMS"
+  else
+    if [[ -z "$SD_ROMS" ]]; then
+      zenity --error --title="Retro ROM Storage" --text="No writable SD card detected under /run/media/deck/."
+      return 0
+    fi
+    dst_root="$SD_ROMS"
+    other_root="$NVME_ROMS"
+  fi
+
+  if ! timeout 3 test -d "$NAS_ROMS" 2>/dev/null; then
+    zenity --error --title="Retro ROM Storage" --text="Vault NAS ($NAS_ROMS) is not reachable right now."
+    return 0
+  fi
+
+  local -a sys_rows=()
+  local sys_dir sys cnt
+  shopt -s nullglob
+  for sys_dir in "$NAS_ROMS"/*; do
+    [[ -d "$sys_dir" ]] || continue
+    sys="$(basename "$sys_dir")"
+    case "$sys" in
+      emulators|linux|.*) continue ;;
+    esac
+    cnt="$(find "$sys_dir" -mindepth 1 -maxdepth 1 ! -name 'systeminfo.txt' ! -name 'metadata.txt' ! -name '.*' 2>/dev/null | wc -l)"
+    [[ "$cnt" -gt 0 ]] && sys_rows+=("$sys" "$cnt games")
+  done
+  shopt -u nullglob
+
+  if [[ "${#sys_rows[@]}" -eq 0 ]]; then
+    zenity --info --title="Retro ROM Storage" --text="No ROM systems found in $NAS_ROMS."
+    return 0
+  fi
+
+  local chosen_sys
+  chosen_sys="$(zenity --list \
+    --title="Pin to ${tier^^} — Select System" \
+    --text="NVMe free: $(nvme_free)  |  SD free: $(sd_free)" \
+    --column="System" --column="Library" \
+    --width=480 --height=520 \
+    "${sys_rows[@]}" || true)"
+  [[ -z "$chosen_sys" ]] && return 0
+
+  local -a game_rows=()
+  local entry base loc size
+  shopt -s nullglob
+  for entry in "$NAS_ROMS/$chosen_sys"/*; do
+    [[ -e "$entry" ]] || continue
+    base="$(basename "$entry")"
+    case "$base" in
+      systeminfo.txt|metadata.txt|README*|.*) continue ;;
+    esac
+    loc="nas"
+    if [[ -e "$NVME_ROMS/$chosen_sys/$base" ]]; then
+      loc="nvme"
+    elif [[ -n "$SD_ROMS" && -e "$SD_ROMS/$chosen_sys/$base" ]]; then
+      loc="sd"
+    fi
+    size="$(du -sh "$entry" 2>/dev/null | awk '{print $1}')"
+    game_rows+=(FALSE "$loc" "$size" "$base")
+  done
+  shopt -u nullglob
+
+  local picked
+  picked="$(zenity --list --checklist \
+    --title="Pin ${chosen_sys} to ${tier^^}" \
+    --text="Select games to copy to ${tier^^} (NVMe free: $(nvme_free) | SD free: $(sd_free)).\nGames already on the other tier will be moved cleanly." \
+    --column="Pin" --column="Current" --column="Size" --column="Game" \
+    --print-column=4 --separator=$'\n' \
+    --width=760 --height=560 \
+    "${game_rows[@]}" || true)"
+  [[ -z "$picked" ]] && return 0
+
+  (
+    echo "# Preparing transfer to ${tier^^}..."
+    mkdir -p "${dst_root}/${chosen_sys}"
+    while IFS= read -r game; do
+      [[ -z "$game" ]] && continue
+      echo "# Copying ${chosen_sys}/${game} -> ${tier^^}..."
+      local src_item="${NAS_ROMS}/${chosen_sys}/${game}"
+      local -a copy_items=()
+      while IFS= read -r item; do
+        copy_items+=("$item")
+      done < <(expand_m3u_companions "$src_item")
+      rsync -a --partial "${copy_items[@]}" "${dst_root}/${chosen_sys}/"
+      if [[ -n "$other_root" && -e "${other_root}/${chosen_sys}/${game}" ]]; then
+        while IFS= read -r item; do
+          local item_base
+          item_base="$(basename "$item")"
+          rm -rf "${other_root:?}/${chosen_sys}/${item_base}"
+        done < <(expand_m3u_companions "$src_item")
+      fi
+    done <<< "$picked"
+    echo "# Updating hybrid ROM symlinks..."
+    "$HOME/.local/bin/deck-emu-sync" --quiet
+    echo "100"
+  ) | zenity --progress --pulsate --auto-close --no-cancel \
+      --title="Pinning Games to ${tier^^}" \
+      --text="Copying selected games..." --width=480
+
+  zenity --info --title="Retro ROM Storage" \
+    --text="Done! Selected ${chosen_sys} games are now pinned on ${tier^^}.\n\nNVMe free: $(nvme_free)  |  SD free: $(sd_free)\nRestart ES-DE if it is currently open."
+}
+
+unpin_games() {
+  local -a rows=()
+  local tier root sys_dir sys entry base size
+  shopt -s nullglob
+  for tier in nvme sd; do
+    root="$NVME_ROMS"
+    [[ "$tier" == "sd" ]] && root="$SD_ROMS"
+    [[ -n "$root" && -d "$root" ]] || continue
+    for sys_dir in "$root"/*; do
+      [[ -d "$sys_dir" ]] || continue
+      sys="$(basename "$sys_dir")"
+      case "$sys" in
+        emulators|linux|.*) continue ;;
+      esac
+      for entry in "$sys_dir"/*; do
+        [[ -e "$entry" ]] || continue
+        base="$(basename "$entry")"
+        case "$base" in
+          systeminfo.txt|metadata.txt|README*|.*) continue ;;
+        esac
+        size="$(du -sh "$entry" 2>/dev/null | awk '{print $1}')"
+        rows+=(FALSE "$tier" "$size" "${sys}/${base}")
+      done
+    done
+  done
+  shopt -u nullglob
+
+  if [[ "${#rows[@]}" -eq 0 ]]; then
+    zenity --info --title="Retro ROM Storage" --text="No locally pinned games found on NVMe or SD card."
+    return 0
+  fi
+
+  local picked
+  picked="$(zenity --list --checklist \
+    --title="Unpin Local Games (Originals Stay on Vault)" \
+    --text="Select local Deck copies to delete and revert to Vault NAS.\nNVMe free: $(nvme_free)  |  SD free: $(sd_free)" \
+    --column="Unpin" --column="Tier" --column="Size" --column="Game" \
+    --print-column=2,4 --separator=$'\n' \
+    --width=760 --height=560 \
+    "${rows[@]}" || true)"
+  [[ -z "$picked" ]] && return 0
+
+  zenity --question --title="Confirm Unpin" \
+    --text="Delete selected local copies from Steam Deck?\nOriginals remain untouched on vault NAS." \
+    --width=420 || return 0
+
+  (
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      local t="${line%%|*}"
+      local rel="${line#*|}"
+      local base_root="$NVME_ROMS"
+      [[ "$t" == "sd" ]] && base_root="$SD_ROMS"
+      local target="${base_root}/${rel}"
+      echo "# Removing ${rel} (${t})..."
+      while IFS= read -r item; do
+        rm -rf "$item"
+      done < <(expand_m3u_companions "$target")
+    done <<< "$picked"
+    echo "# Updating hybrid ROM symlinks..."
+    "$HOME/.local/bin/deck-emu-sync" --quiet
+    echo "100"
+  ) | zenity --progress --pulsate --auto-close --no-cancel \
+      --title="Unpinning Games" \
+      --text="Removing local copies..." --width=480
+
+  zenity --info --title="Retro ROM Storage" \
+    --text="Local copies removed and reverted to Vault NAS.\n\nNVMe free: $(nvme_free)  |  SD free: $(sd_free)"
+}
+
+switch_mode() {
+  local choice
+  choice="$(zenity --list --radiolist \
+    --title="ES-DE ROM Mode" \
+    --text="Choose how ES-DE reads your library:" \
+    --column="Pick" --column="Mode" --column="Description" \
+    TRUE  "hybrid" "Full library: NVMe > SD Card > Vault NAS (recommended)" \
+    FALSE "travel" "Offline travel: only NVMe + SD pinned games (keeps artwork/favorites)" \
+    FALSE "nas"    "Direct Vault SMB3 mount only (~/Mounts/retro/roms)" \
+    --print-column=2 --width=640 --height=280 || true)"
+  [[ -z "$choice" ]] && return 0
+
+  local cfg=""
+  for candidate in "$HOME/ES-DE/settings/es_settings.xml" "$HOME/.config/ES-DE/settings/es_settings.xml"; do
+    if [[ -f "$candidate" ]]; then
+      cfg="$candidate"
+      break
+    fi
+  done
+  if [[ -z "$cfg" ]]; then
+    zenity --error --title="ES-DE ROM Mode" --text="ES-DE es_settings.xml not found (launch ES-DE once first)."
+    return 0
+  fi
+
+  local new_dir="$LIB_DIR"
+  mkdir -p "$HOME/.config/deck-emu"
+  case "$choice" in
+    hybrid)
+      printf 'hybrid\n' > "$HOME/.config/deck-emu/mode"
+      "$HOME/.local/bin/deck-emu-sync" --quiet
+      ;;
+    travel)
+      printf 'travel\n' > "$HOME/.config/deck-emu/mode"
+      "$HOME/.local/bin/deck-emu-sync" --offline --quiet
+      ;;
+    nas)
+      printf 'hybrid\n' > "$HOME/.config/deck-emu/mode"
+      new_dir="$NAS_ROMS"
+      ;;
+  esac
+
+  if grep -q 'name="ROMDirectory"' "$cfg"; then
+    sed -i -E "s|(<string name=\"ROMDirectory\" value=\")[^\"]*(\")|\1${new_dir}\2|" "$cfg"
+  else
+    sed -i -E "s|(</config>)|  <string name=\"ROMDirectory\" value=\"${new_dir}\" />\n\1|" "$cfg"
+  fi
+
+  zenity --info --title="ES-DE ROM Mode" --text="Switched ES-DE to '${choice}' mode (${new_dir}).\nRestart ES-DE if it is currently open."
+}
+
+manage_ports() {
+  local port_dir="/home/deck/Mounts/retro/roms/linux"
+  if ! timeout 3 test -d "$port_dir" 2>/dev/null; then
+    zenity --error --title="Native Linux Ports" --text="Vault NAS ($port_dir) is not reachable right now."
+    return 0
+  fi
+
+  local sub
+  sub="$(zenity --list --radiolist \
+    --title="Native Linux Ports (NVMe free: $(nvme_free))" \
+    --text="Install native ports directly from Vault SMB3 or remove local installs:" \
+    --column="Pick" --column="Action" --column="Details" \
+    TRUE  "install" "Install native ports from Vault onto Deck NVMe" \
+    FALSE "remove"  "Remove locally installed native ports (archives stay on Vault)" \
+    --print-column=2 --width=560 --height=240 || true)"
+  [[ -z "$sub" ]] && return 0
+
+  local -a rows=()
+  local f name size first top base dest state
+  shopt -s nullglob
+  for f in "$port_dir"/*.tar; do
+    name="$(basename "$f")"
+    size="$(du -h "$f" 2>/dev/null | awk '{print $1}')"
+    first="$(tar -tf "$f" 2>/dev/null | head -n 1 || true)"
+    top="${first%/}"
+    [[ -z "$top" ]] && continue
+    if [[ "$top" == .var/* || "$top" == .local/* || "$top" == .config/* ]]; then
+      base="$HOME"
+    else
+      base="$HOME/Games"
+    fi
+    dest="${base}/${top}"
+    if [[ -d "$dest" ]]; then
+      state="installed"
+    else
+      state="vault"
+    fi
+    if [[ "$sub" == "install" ]]; then
+      rows+=(FALSE "$state" "$size" "$name")
+    elif [[ "$state" == "installed" ]]; then
+      rows+=(FALSE "$size" "$name" "$dest")
+    fi
+  done
+  shopt -u nullglob
+
+  if [[ "${#rows[@]}" -eq 0 ]]; then
+    zenity --info --title="Native Linux Ports" --text="No matching native ports found."
+    return 0
+  fi
+
+  if [[ "$sub" == "install" ]]; then
+    local picked
+    picked="$(zenity --list --checklist \
+      --title="Install Native Ports to NVMe (free: $(nvme_free))" \
+      --text="Select native port archives to extract onto Deck NVMe:" \
+      --column="Install" --column="Status" --column="Size" --column="Archive" \
+      --print-column=4 --separator=$'\n' \
+      --width=760 --height=560 \
+      "${rows[@]}" || true)"
+    [[ -z "$picked" ]] && return 0
+
+    (
+      while IFS= read -r archive; do
+        [[ -z "$archive" ]] && continue
+        first="$(tar -tf "${port_dir}/${archive}" 2>/dev/null | head -n 1 || true)"
+        top="${first%/}"
+        [[ -z "$top" ]] && continue
+        if [[ "$top" == .var/* || "$top" == .local/* || "$top" == .config/* ]]; then
+          base="$HOME"
+        else
+          base="$HOME/Games"
+        fi
+        echo "# Extracting ${archive} -> ${base}/${top}..."
+        mkdir -p "$base"
+        tar -xf "${port_dir}/${archive}" -C "$base"
+      done <<< "$picked"
+      echo "100"
+    ) | zenity --progress --pulsate --auto-close --no-cancel \
+        --title="Installing Native Ports" \
+        --text="Extracting selected native ports from Vault..." --width=480
+
+    zenity --info --title="Native Linux Ports" --text="Done! Selected native ports installed.\nNVMe free: $(nvme_free)"
+  else
+    local picked
+    picked="$(zenity --list --checklist \
+      --title="Remove Local Native Ports (Archives Stay on Vault)" \
+      --text="Select installed native ports to remove from Deck NVMe:" \
+      --column="Remove" --column="Size" --column="Archive" --column="Deck Path" \
+      --print-column=4 --separator=$'\n' \
+      --width=760 --height=560 \
+      "${rows[@]}" || true)"
+    [[ -z "$picked" ]] && return 0
+
+    zenity --question --title="Confirm Removal" \
+      --text="Delete selected local native port directories?\nArchives remain untouched on Vault." \
+      --width=420 || return 0
+
+    (
+      while IFS= read -r dest; do
+        [[ -z "$dest" || "$dest" == "/" || "$dest" == "$HOME" || "$dest" == "$HOME/Games" ]] && continue
+        echo "# Removing ${dest}..."
+        rm -rf "$dest"
+      done <<< "$picked"
+      echo "100"
+    ) | zenity --progress --pulsate --auto-close --no-cancel \
+        --title="Removing Native Ports" \
+        --text="Removing selected local native ports..." --width=480
+
+    zenity --info --title="Native Linux Ports" --text="Selected native ports removed.\nNVMe free: $(nvme_free)"
+  fi
+}
+
+while true; do
+  action="$(zenity --list --radiolist \
+    --title="Retro ROM Storage Manager" \
+    --text="NVMe free: $(nvme_free)  |  SD Card free: $(sd_free)" \
+    --column="Pick" --column="Action" --column="Details" \
+    TRUE  "pin-nvme" "Pin games to NVMe (fastest loading)" \
+    FALSE "pin-sd"   "Pin games to SD Card (fast loading)" \
+    FALSE "unpin"    "Unpin local games (free Deck space, keep on Vault)" \
+    FALSE "ports"    "Native Linux Ports (install from Vault or remove)" \
+    FALSE "mode"     "Switch ES-DE mode (Hybrid / Travel Offline / NAS)" \
+    FALSE "sync"     "Rescan Vault + NVMe + SD and refresh symlinks" \
+    --print-column=2 --width=640 --height=390 || true)"
+  [[ -z "$action" ]] && exit 0
+
+  case "$action" in
+    pin-nvme) pin_to_tier "nvme" ;;
+    pin-sd)   pin_to_tier "sd" ;;
+    unpin)    unpin_games ;;
+    ports)    manage_ports ;;
+    mode)     switch_mode ;;
+    sync)
+      summary="$("$HOME/.local/bin/deck-emu-sync")"
+      zenity --info --title="Retro ROM Storage" --text="$summary"
+      ;;
+  esac
+done
+PINGUI_EOF
+chmod 755 "$HOME/.local/bin/deck-emu-pin-gui"
+
+mkdir -p "$HOME/.local/share/applications"
+cat > "$HOME/.local/share/applications/deck-emu-pin.desktop" <<DESKTOP_EOF
+[Desktop Entry]
+Type=Application
+Name=Retro ROM Storage Manager
+Comment=Pin or unpin Vault retro games on Steam Deck NVMe or SD card
+Exec=$HOME/.local/bin/deck-emu-pin-gui
+Icon=drive-harddisk
+Terminal=false
+Categories=Game;Utility;
+DESKTOP_EOF
 
 cat > "$HOME/.local/bin/deck-emu-check" <<'EMU_EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+
+LIB_DIR="$HOME/Emulation/roms-library"
+NAS_ROMS="/home/deck/Mounts/retro/roms"
+
+CFG=""
+for candidate in "$HOME/ES-DE/settings/es_settings.xml" "$HOME/.config/ES-DE/settings/es_settings.xml"; do
+  if [[ -f "$candidate" ]]; then
+    CFG="$candidate"
+    break
+  fi
+done
+if [[ -n "$CFG" ]]; then
+  cur_dir="$(grep -oE '<string name="ROMDirectory" value="[^"]*"' "$CFG" | sed -E 's/.*value="([^"]*)".*/\1/' || true)"
+  echo "=== ES-DE Library Mode ==="
+  echo "ROMDirectory: ${cur_dir:-<unset>}"
+  if [[ "$cur_dir" == "$LIB_DIR" && -d "$LIB_DIR" ]]; then
+    nvme_links=0
+    sd_links=0
+    nas_links=0
+    while IFS= read -r target; do
+      case "$target" in
+        "$HOME/Emulation/roms/"*) nvme_links=$(( nvme_links + 1 )) ;;
+        /run/media/deck/*/Emulation/roms/*) sd_links=$(( sd_links + 1 )) ;;
+        "$NAS_ROMS/"*) nas_links=$(( nas_links + 1 )) ;;
+      esac
+    done < <(find "$LIB_DIR" -mindepth 2 -maxdepth 2 -type l -exec readlink {} + 2>/dev/null || true)
+    printf 'Hybrid links: %d NVMe, %d SD, %d NAS\n' "$nvme_links" "$sd_links" "$nas_links"
+  fi
+  echo ""
+fi
 
 shopt -s nullglob
 emu_roots=()
@@ -1099,7 +1765,7 @@ After=network-online.target
 What=//192.168.1.141/retro
 Where=/home/deck/Mounts/retro
 Type=cifs
-Options=ro,guest,vers=3.1.1,nofail,soft,iocharset=utf8,file_mode=0444,dir_mode=0555
+Options=ro,guest,vers=3.1.1,cache=loose,actimeo=60,rsize=4194304,nofail,soft,iocharset=utf8,file_mode=0444,dir_mode=0555
 TimeoutSec=5s
 
 [Install]
@@ -1123,6 +1789,8 @@ sudo systemctl enable --now home-deck-Mounts-retro.automount
 
 if command -v flatpak >/dev/null 2>&1; then
   flatpak override --user --filesystem=/home/deck/Mounts/retro:ro
+  flatpak override --user --filesystem=/home/deck/Emulation
+  flatpak override --user --filesystem=/run/media/deck
 fi
 RA_CFG="$HOME/.var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"
 if [[ -f "$RA_CFG" ]]; then

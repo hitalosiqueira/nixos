@@ -9,7 +9,7 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | `update` | Rebuild and switch local NixOS (`nh os switch ~/nixos`) with `nvd` package diff |
 | `clean` | Prune old NixOS & user generations and run GC (`nh clean all --keep 10`) |
 | `deploy-vault` | Rollback-safe deploy to `vault` over Tailscale (`deploy ~/nixos#vault`) |
-| `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `sunshine`, `second-screen`, `emu`, `status`, `sync-pair`, `harvest`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
+| `deck <cmd>` (`deck-stream`, `deck-status`, `deck-mount`, `deck-umount`) | Manage Steam Deck (`stream`, `sunshine`, `second-screen`, `emu`, `status`, `sync-pair`, `harvest`, `clean`, `update`, `mount`/`umount`, `push`/`pull`, `mode`, `sleep`/`reboot`/`wake`, `vpn`; Zsh tab-completed) |
 | `phone <cmd>` (`phone-mirror`, `phone-webcam`, `phone-status`) | Manage Pixel 9 Pro XL (`mirror`, `webcam`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`, `sync-pair`; serial-isolated, Zsh tab-completed) |
 | `tablet <cmd>` (`tablet-mirror`, `tablet-status`) | Manage Galaxy Tab S7+ (`mirror`, `pair`, `connect`/`disconnect`, `status`, `push`/`pull`, `screenshot`, `sync-pair`; serial-isolated, Zsh tab-completed) |
 | `iptv <cmd>` | Cross-device VLC IPTV playlists (`list`, `play`, `channel`, `fetch`, `refresh`, `sync-pair`, `sync-status`; synced via `~/Sync/iptv` and exposed to Jellyfin at `/srv/media/iptv`, Zsh tab-completed) |
@@ -122,14 +122,15 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 | Task | Command / URL |
 | :--- | :--- |
 | SSH into Steam Deck (Tailscale, key-only) | `ssh steamdeck` |
-| Provision or upgrade Steam Deck | `nix run ~/nixos#steamdeck-setup -- steamdeck` (`--harden-ssh`, `--upgrade`, `--skip-flatpaks`, `--skip-harvest`, `--skip-cli`) |
+| Provision or upgrade Steam Deck | `deck update` (or `nix run ~/nixos#steamdeck-setup -- steamdeck` with `--harden-ssh`, `--upgrade`, `--skip-flatpaks`, `--skip-harvest`, `--skip-cli`) |
 | One-command game stream (auto LAN/Tailscale + GameMode + auto-stop) | `deck stream` (or Vicinae → `Stream Steam Deck`; flags: `--lan`, `--tailscale`, `--gui`, `--no-stop`, `--no-gamemode`) |
 | Standalone Sunshine & Tablet 2nd Monitor (`tab-s7-de-hitalo`) | `deck sunshine on\|off\|enable\|disable\|status`, `deck second-screen start\|stop\|toggle\|status [--res 1920x1200]`, or on-Deck launchers (`Toggle Sunshine Stream`, `Tablet Second Monitor`) + Moonlight apps (`Desktop`, `Tablet Extended Monitor`, `Cemu Dual Screen (Wii U)`) |
-| Retro / EmuDeck library, travel & native ports | `deck emu status` / `deck emu mode <nas\|travel\|status>` / `deck emu pack [sys]` / `deck emu unpack [sys]` / `deck emu port <list\|install\|remove>` / `deck emu push <sys> <files>` / `deck emu push-bios <files>` / `deck emu dualscreen` |
+| Retro / EmuDeck hybrid library, pinning & native ports | `deck emu status` / `deck emu mode <hybrid\|nas\|travel\|status>` / `deck emu pin [sys] [--nvme\|--sd]` / `deck emu unpin [sys]` / `deck emu list [sys]` / `deck emu sync [--offline]` / `deck emu port <list\|install\|remove>` / `deck emu push <sys> <files>` / `deck emu push-bios <files>` / `deck emu dualscreen` |
 | Manual Sunshine control on Deck | `stream-on` / `stream-off` / `stream-status` |
-| Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`) |
-| Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair` |
-| Run Ludusavi + EmuDeck + screenshot harvest now | `deck harvest` (runs daily via `deck-harvest.timer` → `~/Sync/steamdeck`, monitored via `.last-harvest`) |
+| Steam Deck health & SteamOS drift check | `deck status` (or `syshealth --deck`; checks `sunshine-deck.service`, KMS `setcap`, sudoers, `deck-emu-sync.timer`, MagicDNS) |
+| Auto-pair Syncthing (Tailscale-only, no relays) | `deck sync-pair [--no-vault\|--vault-only]` (pairs `steamdeck`, `hsiq`, and always-on `vault` → Restic + Extreme Pro mirror) |
+| Run Ludusavi + EmuDeck + screenshot harvest now | `deck harvest` (runs daily via `deck-harvest.timer` → `~/Sync/steamdeck` → `vault` Restic + `/mnt/extreme-pro/backups/steamdeck`) |
+| Clean orphaned Steam `compatdata`/`shadercache` | `deck clean [--dry-run]` (skips installed games, redistributables, and non-Steam shortcuts) |
 | Mount / unmount Deck storage (`sshfs`) | `deck mount [path]` / `deck umount` (`~/Mounts/steamdeck`) |
 | Fast file transfer (`rsync`) | `deck push <src...> [dst]` / `deck pull <src> [dst]` |
 | Switch Game Mode / Desktop Mode | `deck mode gaming` / `deck mode desktop` |
@@ -142,11 +143,11 @@ Concise day-to-day reference for the `hsiq` workstation and `vault` server confi
 
 | Task | Command |
 | :--- | :--- |
-| Trigger workstation backup now | `sudo systemctl start restic-backups-workstation.service` |
-| List workstation backup snapshots | `sudo restic-workstation snapshots` |
+| Trigger workstation backup now (Google Drive / Extreme Pro) | `sudo systemctl start restic-backups-workstation.service` / `sudo systemctl start restic-backups-workstation-extreme-pro.service` |
+| List workstation backup snapshots | `sudo restic-workstation snapshots` / `sudo restic-workstation-extreme-pro snapshots` |
 | Run workstation restore-drill check (also runs monthly via timer) | `sudo restic-workstation-verify` (1% check + canary restore to temp dir) |
-| Restore workstation backup to `/tmp` | `sudo restic-workstation restore latest --target /tmp/hsiq-restore` |
-| List `vault` backup snapshots | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` (covers Vaultwarden SQLite, PostgreSQL `all.sql.zstd`, `/var/lib/linkding`, `/var/lib/ntfy-sh`, `/var/lib/vault-yt-sync`, and Jellyfin/Seerr/`*arr` metadata DBs) |
+| Restore workstation backup to `/tmp` | `sudo restic-workstation restore latest --target /tmp/hsiq-restore` (or `restic-workstation-extreme-pro`) |
+| List `vault` backup snapshots (Google Drive / Extreme Pro) | `ssh hsiq@vault 'sudo restic-vaultwarden snapshots'` / `ssh hsiq@vault 'sudo restic-vaultwarden-extreme-pro snapshots'` (covers Vaultwarden SQLite, PostgreSQL `all.sql.zstd`, `/var/lib/linkding`, `/var/lib/ntfy-sh`, `/var/lib/vault-yt-sync`, `/var/lib/syncthing/steamdeck`, and Jellyfin/Seerr/`*arr` metadata DBs) |
 | Run `vault` restore-drill & SQLite check (also runs monthly via timer) | `ssh hsiq@vault 'sudo restic-vaultwarden-verify'` (5% check + SQLite `PRAGMA integrity_check`) |
 | Test installer & config in local QEMU VM | `nix run ~/nixos#test-vm` (clean up with `./scripts/test-vm.sh --clean`) |
 | Run NixOS VM integration tests | `nix build --no-link ~/nixos#workstation-test` (or `#vault-test`, `#vault-media-test`, `#workstation-backup-test`, `#anon-vm-test`) |

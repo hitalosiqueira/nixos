@@ -25,6 +25,41 @@ let
   lanzabooteEnabled = lib.attrByPath [ "boot" "lanzaboote" "enable" ] false config;
   lanzabootePkiBundle = lib.attrByPath [ "boot" "lanzaboote" "pkiBundle" ] null config;
   isLocalRepo = lib.hasPrefix "/" cfg.repository;
+  isSecondaryLocalRepo = cfg.secondary.enable && lib.hasPrefix "/" cfg.secondary.repository;
+
+  backupPaths =
+    cfg.paths
+    ++ cfg.extraPaths
+    ++ lib.optional (cfg.backupSecureBootKeys && lanzabootePkiBundle != null) lanzabootePkiBundle;
+
+  backupPruneOpts = [
+    "--group-by host"
+    "--keep-daily 7"
+    "--keep-weekly 4"
+    "--keep-monthly 6"
+  ];
+
+  backupExtraArgs = [
+    "--one-file-system"
+    "--exclude-caches"
+  ];
+
+  secondaryHealthCheckScript = pkgs.writeShellApplication {
+    name = "workstation-backup-secondary-check";
+    runtimeInputs = [
+      pkgs.curl
+    ];
+    text = ''
+      set -euo pipefail
+      URL=${
+        lib.escapeShellArg (
+          if cfg.secondary.healthCheckUrl != null then cfg.secondary.healthCheckUrl else ""
+        )
+      }
+      code="$(curl -sS --connect-timeout 5 --max-time 8 -o /dev/null -w '%{http_code}' "$URL" || true)"
+      [ -n "$code" ] && [ "$code" != "000" ] && [ "$code" -lt 500 ]
+    '';
+  };
 
   freshnessCheckScript = pkgs.writeShellApplication {
     name = "workstation-backup-check";
@@ -240,6 +275,38 @@ in
       description = "Systemd timer schedule for workstation Restic backups.";
     };
 
+    secondary = {
+      enable = lib.mkEnableOption "secondary encrypted Restic backup target (e.g. vault Extreme Pro REST server over Tailscale)";
+
+      name = lib.mkOption {
+        type = lib.types.str;
+        default = "workstation-extreme-pro";
+        description = "Restic backup job name (creates restic-<name> CLI and restic-backups-<name>.service).";
+      };
+
+      repository = lib.mkOption {
+        type = lib.types.str;
+        default = "rest:https://vault.tail04b7a1.ts.net:8458/hsiq-restic";
+        description = "Secondary Restic repository URL (REST server or local path).";
+      };
+
+      healthCheckUrl = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Optional HTTPS URL checked in ExecCondition (skips cleanly if unreachable or HTTP >= 500).";
+      };
+
+      timerConfig = lib.mkOption {
+        type = lib.types.attrsOf lib.types.anything;
+        default = {
+          OnCalendar = "daily";
+          Persistent = true;
+          RandomizedDelaySec = "45m";
+        };
+        description = "Systemd timer schedule for secondary workstation Restic backups.";
+      };
+    };
+
     verifyTimer = {
       enable = lib.mkOption {
         type = lib.types.bool;
@@ -336,35 +403,41 @@ in
       };
     };
 
-    services.restic.backups.workstation = {
-      inherit (cfg)
-        repository
-        exclude
-        timerConfig
-        ;
-      paths =
-        cfg.paths
-        ++ cfg.extraPaths
-        ++ lib.optional (cfg.backupSecureBootKeys && lanzabootePkiBundle != null) lanzabootePkiBundle;
-      initialize = true;
-      passwordFile = effectivePasswordFile;
-      runCheck = true;
-      checkOpts = [
-        "--read-data-subset=5%"
-      ];
-      pruneOpts = [
-        "--group-by host"
-        "--keep-daily 7"
-        "--keep-weekly 4"
-        "--keep-monthly 6"
-      ];
-      extraBackupArgs = [
-        "--one-file-system"
-        "--exclude-caches"
-      ];
+    services.restic.backups = {
+      workstation = {
+        inherit (cfg)
+          repository
+          exclude
+          timerConfig
+          ;
+        paths = backupPaths;
+        initialize = true;
+        passwordFile = effectivePasswordFile;
+        runCheck = true;
+        checkOpts = [
+          "--read-data-subset=5%"
+        ];
+        pruneOpts = backupPruneOpts;
+        extraBackupArgs = backupExtraArgs;
+      }
+      // lib.optionalAttrs (effectiveRcloneConfigFile != null) {
+        rcloneConfigFile = effectiveRcloneConfigFile;
+      };
     }
-    // lib.optionalAttrs (effectiveRcloneConfigFile != null) {
-      rcloneConfigFile = effectiveRcloneConfigFile;
+    // lib.optionalAttrs cfg.secondary.enable {
+      ${cfg.secondary.name} = {
+        inherit (cfg) exclude;
+        inherit (cfg.secondary) repository timerConfig;
+        paths = backupPaths;
+        initialize = true;
+        passwordFile = effectivePasswordFile;
+        runCheck = true;
+        checkOpts = [
+          "--read-data-subset=5%"
+        ];
+        pruneOpts = backupPruneOpts;
+        extraBackupArgs = backupExtraArgs;
+      };
     };
 
     services.ntfyAlerts = lib.mkIf cfg.alerts.enable {
@@ -374,11 +447,14 @@ in
       services = [
         "restic-backups-workstation"
       ]
+      ++ lib.optional cfg.secondary.enable "restic-backups-${cfg.secondary.name}"
       ++ lib.optional cfg.verifyTimer.enable "restic-workstation-verify"
       ++ lib.optional cfg.freshnessCheck.enable "workstation-backup-check";
     };
 
-    systemd.tmpfiles.rules = lib.optional isLocalRepo "d ${cfg.repository} 0700 root root -";
+    systemd.tmpfiles.rules =
+      lib.optional isLocalRepo "d ${cfg.repository} 0700 root root -"
+      ++ lib.optional isSecondaryLocalRepo "d ${cfg.secondary.repository} 0700 root root -";
 
     environment.systemPackages = [ verifyScript ];
 
@@ -392,6 +468,23 @@ in
           IOSchedulingClass = "idle";
           ReadWritePaths = lib.optional isLocalRepo cfg.repository;
         };
+      };
+    }
+    // lib.optionalAttrs cfg.secondary.enable {
+      "restic-backups-${cfg.secondary.name}" = {
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig =
+          systemdLib.hardenedServiceConfig
+          // {
+            ProtectHome = "read-only";
+            Nice = 19;
+            IOSchedulingClass = "idle";
+            ReadWritePaths = lib.optional isSecondaryLocalRepo cfg.secondary.repository;
+          }
+          // lib.optionalAttrs (cfg.secondary.healthCheckUrl != null) {
+            ExecCondition = lib.getExe secondaryHealthCheckScript;
+          };
       };
     }
     // lib.optionalAttrs cfg.verifyTimer.enable {

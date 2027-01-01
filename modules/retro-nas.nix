@@ -26,6 +26,13 @@ let
         pcengine: "tg16"
         pcenginecd: "turbografx-cd"
         neogeo: "neogeoaes"
+
+    emulatorjs:
+      settings:
+        default:
+          vsync: "disabled"
+        mame2003_plus:
+          rewindEnabled: "disabled"
   '';
 in
 {
@@ -42,6 +49,12 @@ in
       type = lib.types.str;
       default = "exfat";
       description = "Filesystem type of the external USB SSD.";
+    };
+
+    exfatWriteGroupGid = lib.mkOption {
+      type = lib.types.nullOr lib.types.int;
+      default = null;
+      description = "Optional numeric GID granted group write access on exfat mounts (dmask=0002,fmask=0113) while keeping others read-only.";
     };
 
     mountPoint = lib.mkOption {
@@ -144,9 +157,18 @@ in
         "x-systemd.device-timeout=5s"
         "x-systemd.idle-timeout=300"
       ]
-      ++ lib.optionals (cfg.fsType == "exfat") [
-        "umask=0022"
-      ];
+      ++ lib.optionals (cfg.fsType == "exfat") (
+        if cfg.exfatWriteGroupGid != null then
+          [
+            "gid=${toString cfg.exfatWriteGroupGid}"
+            "dmask=0002"
+            "fmask=0113"
+          ]
+        else
+          [
+            "umask=0022"
+          ]
+      );
     };
 
     # Read-only NFSv4 export for low-latency Linux mounts (Steam Deck, hsiq).
